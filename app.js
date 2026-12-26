@@ -164,6 +164,57 @@ function kelasBadgeBayar(status) {
   return 'dnc-badge-peringatan';
 }
 
+function normalisasiNomorWa(nomorRaw) {
+  let digits = String(nomorRaw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0')) digits = '62' + digits.slice(1);
+  else if (digits.startsWith('8')) digits = '62' + digits;
+  return digits;
+}
+
+function formatTampilNomorWa(nomorRaw) {
+  const norm = normalisasiNomorWa(nomorRaw);
+  if (!norm) return '-';
+  return '+' + norm.replace(/^62/, '62 ').replace(/(\d{3})(\d{4})(\d+)/, '$1-$2-$3');
+}
+
+function cariPresetProvinsi(kodeProv) {
+  const k = String(kodeProv || '').trim().slice(0, 2);
+  if (!k) return null;
+  return PRESET_WILAYAH_BMKG.find(x => x.p === k) || null;
+}
+
+function simpanProvinsiTerakhirLokal(kodeProv, namaProv = '') {
+  const k = String(kodeProv || '').trim().slice(0, 2);
+  if (!k) return;
+  try {
+    localStorage.setItem('dnc_provinsi_login_terakhir', JSON.stringify({
+      kode_provinsi: k,
+      asal_provinsi: namaProv || cariPresetProvinsi(k)?.pn || ''
+    }));
+  } catch (_) {}
+}
+
+function bacaProvinsiTerakhirLokal() {
+  try {
+    const raw = localStorage.getItem('dnc_provinsi_login_terakhir');
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function isiDropdownProvinsiDaftar(nilaiTerpilih = '') {
+  const sel = document.getElementById('daftar-provinsi');
+  if (!sel) return;
+  const daftar = [...PRESET_WILAYAH_BMKG].sort((a, b) => a.pn.localeCompare(b.pn, 'id'));
+  sel.innerHTML = `<option value="">Pilih provinsi domisili...</option>` +
+    daftar.map(p => `<option value="${esc(p.p)}">${esc(p.pn)}</option>`).join('');
+  if (nilaiTerpilih && daftar.some(p => p.p === nilaiTerpilih)) {
+    sel.value = nilaiTerpilih;
+  }
+}
+
 function kompresGambarKeDataUrl(file, maxDim = 640, kualitas = 0.85) {
   return new Promise((resolve, reject) => {
     const tipeValid = ['image/png', 'image/jpeg', 'image/webp'];
@@ -327,14 +378,19 @@ const stateMemori = {
     bmkg_nama_wilayah: 'Tegalrejo, Kota Yogyakarta',
     bmkg_auto_aktif: 'false',
     bmkg_auto_interval_menit: '360',
+    bmkg_jam_tarik: '06:00',
+    bmkg_terakhir_auto_tgl: '',
     qris_gambar_data: '',
     qris_nominal: '0',
-    qris_instruksi: 'Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran di bawah ini agar akun segera diaktifkan.'
+    qris_wa_admin: '',
+    qris_instruksi: 'Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran di bawah ini agar akun segera diaktifkan.',
+    gas_reset_sandi_url: ''
   },
   pendaftaranPending: null,
   qrisDraftDataUrl: undefined,
   cuaca: [],
-  cuacaPeserta: [],
+  bmkgRiwayat: [],
+  bmkgRiwayatDipilih: new Set(),
   bmkgTimer: null,
   bmkgAutoSedangJalan: false,
   bmkgWilayahCache: { provinsi: null, kabkota: {}, kecamatan: {}, desa: {} },
@@ -509,10 +565,29 @@ async function buatMemoriPreview() {
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), sesi_id: idSesi1, soal_id: idSoal1, jawaban_dipilih: 'B', tandai_ragu: false, skor_diperoleh: 5, diperbarui_pada: kemarin.toISOString() },
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), sesi_id: idSesi1, soal_id: idSoal2, jawaban_dipilih: 'D', tandai_ragu: false, skor_diperoleh: 5, diperbarui_pada: kemarin.toISOString() }
     ],
+    riwayat_tarik_bmkg: [
+      {
+        id: '00000000-0000-4000-8000-00000000b001',
+        dibuat_pada: sekarang.toISOString(),
+        waktu_tarik: sekarang.toISOString(),
+        pemicu: 'Manual',
+        jadwal_jam: '06:00',
+        total_provinsi: 1,
+        berhasil_provinsi: 1,
+        gagal_provinsi: 0,
+        total_baris: 2,
+        status_tarik: 'Selesai',
+        ringkasan: 'Contoh data awal DI Yogyakarta (Mode Preview)',
+        oleh_pengguna: 'Admin Utama'
+      }
+    ],
     prakiraan_cuaca: [
       {
         id: buatUUID(),
         dibuat_pada: sekarang.toISOString(),
+        kode_provinsi: '34',
+        nama_provinsi: 'DI Yogyakarta',
+        riwayat_id: '00000000-0000-4000-8000-00000000b001',
         kode_wilayah_adm4: '34.71.01.1001',
         nama_wilayah: 'Tegalrejo, Kota Yogyakarta',
         tanggal_prakiraan: isoHariIni,
@@ -526,6 +601,9 @@ async function buatMemoriPreview() {
       {
         id: buatUUID(),
         dibuat_pada: sekarang.toISOString(),
+        kode_provinsi: '34',
+        nama_provinsi: 'DI Yogyakarta',
+        riwayat_id: '00000000-0000-4000-8000-00000000b001',
         kode_wilayah_adm4: '34.71.01.1001',
         nama_wilayah: 'Tegalrejo, Kota Yogyakarta',
         tanggal_prakiraan: isoBesok,
@@ -540,9 +618,12 @@ async function buatMemoriPreview() {
     pengaturan_sistem: [
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'nama_lembaga', nilai_pengaturan: 'Sistem Tryout CAT CPNS', keterangan: 'Nama lembaga penyelenggara', diperbarui_pada: kemarin.toISOString() },
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'bmkg_kode_adm4', nilai_pengaturan: '34.71.01.1001', keterangan: 'Kode wilayah ADM4 BMKG', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'bmkg_jam_tarik', nilai_pengaturan: '06:00', keterangan: 'Jam penarikan otomatis harian BMKG (WIB)', diperbarui_pada: kemarin.toISOString() },
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_gambar_data', nilai_pengaturan: '', keterangan: 'Data gambar barcode QRIS pendaftaran (Base64)', diperbarui_pada: kemarin.toISOString() },
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_nominal', nilai_pengaturan: '0', keterangan: 'Biaya pendaftaran QRIS', diperbarui_pada: kemarin.toISOString() },
-      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_instruksi', nilai_pengaturan: 'Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran agar akun segera diaktifkan.', keterangan: 'Instruksi pembayaran QRIS', diperbarui_pada: kemarin.toISOString() }
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_wa_admin', nilai_pengaturan: '', keterangan: 'Nomor WhatsApp Admin konfirmasi pembayaran QRIS', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_instruksi', nilai_pengaturan: 'Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran agar akun segera diaktifkan.', keterangan: 'Instruksi pembayaran QRIS', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'gas_reset_sandi_url', nilai_pengaturan: '', keterangan: 'URL Web App Google Apps Script untuk layanan Lupa Kata Sandi', diperbarui_pada: kemarin.toISOString() }
     ]
   };
 }
@@ -589,45 +670,98 @@ function terapkanNamaLembaga() {
   document.title = nama;
 }
 
+function saringCuacaTerbaruPerProvinsi(daftar) {
+  if (!Array.isArray(daftar) || !daftar.length) return [];
+  const terurutBaru = [...daftar].sort((a, b) => {
+    const tA = new Date(a.disinkronkan_pada || a.dibuat_pada || 0).getTime() || 0;
+    const tB = new Date(b.disinkronkan_pada || b.dibuat_pada || 0).getTime() || 0;
+    if (tB !== tA) return tB - tA;
+    return String(a.tanggal_prakiraan || '').localeCompare(String(b.tanggal_prakiraan || ''));
+  });
+  const peta = new Map();
+  for (const row of terurutBaru) {
+    const kProv = String(row.kode_provinsi || String(row.kode_wilayah_adm4 || '').slice(0, 2)).trim().slice(0, 2);
+    const kunci = `${kProv}|${String(row.tanggal_prakiraan || '')}`;
+    if (!peta.has(kunci)) peta.set(kunci, row);
+  }
+  return Array.from(peta.values()).sort((a, b) => {
+    const pCmp = String(a.kode_provinsi || String(a.kode_wilayah_adm4 || '').slice(0, 2))
+      .localeCompare(String(b.kode_provinsi || String(b.kode_wilayah_adm4 || '').slice(0, 2)));
+    if (pCmp !== 0) return pCmp;
+    return String(a.tanggal_prakiraan || '').localeCompare(String(b.tanggal_prakiraan || ''));
+  });
+}
+
 async function muatCuacaBMKG() {
   let rows = [];
   if (IS_PREVIEW) {
     await inisialisasiSupabase();
-    rows = [...memoriPreview.prakiraan_cuaca].sort((a, b) => String(a.tanggal_prakiraan).localeCompare(String(b.tanggal_prakiraan)));
+    rows = [...memoriPreview.prakiraan_cuaca];
   } else {
     const sb = await inisialisasiSupabase();
     const { data, error } = await sb
       .from('prakiraan_cuaca')
       .select('*')
+      .order('disinkronkan_pada', { ascending: false })
       .order('tanggal_prakiraan', { ascending: true })
-      .limit(10);
+      .limit(1000);
     if (!error && Array.isArray(data)) rows = data;
   }
-  stateMemori.cuaca = rows;
+  stateMemori.cuaca = saringCuacaTerbaruPerProvinsi(rows);
   renderWidgetCuacaLogin();
-  return rows;
+  return stateMemori.cuaca;
 }
 
-function renderWidgetCuacaLogin() {
+function ambilBarisCuacaUntukProvinsi(daftar, kodeProvTarget = '') {
+  if (!Array.isArray(daftar) || !daftar.length) return [];
+  const kTarget = String(kodeProvTarget || '').trim().slice(0, 2);
+  if (kTarget) {
+    const cocokProv = daftar.filter(r => {
+      const kp = String(r.kode_provinsi || String(r.kode_wilayah_adm4 || '').slice(0, 2)).trim().slice(0, 2);
+      return kp === kTarget;
+    });
+    if (cocokProv.length) return cocokProv;
+  }
+  const adm4Default = String(stateMemori.pengaturan.bmkg_kode_adm4 || '').trim();
+  if (adm4Default) {
+    const cocokAdm4 = daftar.filter(r => String(r.kode_wilayah_adm4 || '').trim() === adm4Default);
+    if (cocokAdm4.length) return cocokAdm4;
+    const provDef = adm4Default.slice(0, 2);
+    const cocokProvDef = daftar.filter(r => String(r.kode_provinsi || String(r.kode_wilayah_adm4 || '').slice(0, 2)).slice(0, 2) === provDef);
+    if (cocokProvDef.length) return cocokProvDef;
+  }
+  return daftar;
+}
+
+function renderWidgetCuacaLogin(kodeProvOverride = '') {
   const elWil = document.getElementById('dnc-cuaca-wilayah');
   const elIsi = document.getElementById('dnc-widget-cuaca-isi');
   const elSync = document.getElementById('dnc-cuaca-sinkron');
   if (!elIsi) return;
 
-  const data = stateMemori.cuaca || [];
-  if (!data.length) {
+  const semuaData = stateMemori.cuaca || [];
+  if (!semuaData.length) {
     if (elWil) elWil.textContent = 'Belum tersinkron';
-    elIsi.innerHTML = `<div class="dnc-cuaca-kartu" style="grid-column:1/-1;"><div class="dnc-cuaca-kondisi">Prakiraan cuaca BMKG belum tersedia.</div><div class="dnc-cuaca-meta">Admin dapat menarik data dari Pengaturan Sistem.</div></div>`;
+    elIsi.innerHTML = `<div class="dnc-cuaca-kartu" style="grid-column:1/-1;"><div class="dnc-cuaca-kondisi">Prakiraan cuaca BMKG belum tersedia.</div><div class="dnc-cuaca-meta">Admin dapat menarik data 38 provinsi dari Pengaturan Sistem.</div></div>`;
     if (elSync) elSync.textContent = '-';
     return;
   }
+
+  const prefLokal = bacaProvinsiTerakhirLokal();
+  const kodeTarget = String(kodeProvOverride || stateMemori.userAktif?.kode_provinsi || prefLokal?.kode_provinsi || '').trim().slice(0, 2);
+  const data = ambilBarisCuacaUntukProvinsi(semuaData, kodeTarget);
 
   const hariIniIso = new Date().toISOString().slice(0, 10);
   const besokIso = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   const cariHariIni = data.find(r => r.tanggal_prakiraan === hariIniIso) || data[0];
   const cariBesok = data.find(r => r.tanggal_prakiraan === besokIso) || data[1] || data[0];
 
-  if (elWil) elWil.textContent = cariHariIni.nama_wilayah || cariHariIni.kode_wilayah_adm4;
+  const namaProv = cariHariIni.nama_provinsi || cariPresetProvinsi(cariHariIni.kode_provinsi || String(cariHariIni.kode_wilayah_adm4 || '').slice(0, 2))?.pn || '';
+  const labelWilayah = cariHariIni.nama_wilayah
+    ? (namaProv && !teks(cariHariIni.nama_wilayah).includes(teks(namaProv)) ? `${cariHariIni.nama_wilayah} (${namaProv})` : cariHariIni.nama_wilayah)
+    : (namaProv || cariHariIni.kode_wilayah_adm4);
+
+  if (elWil) elWil.textContent = labelWilayah;
   if (elSync) elSync.textContent = `Update: ${formatTanggalWaktu(cariHariIni.disinkronkan_pada)}`;
 
   const kartu = (judul, item) => `
@@ -810,16 +944,54 @@ async function resolusiAdm4DariKabKota(kabKode) {
   throw new Error('Kode ADM4 BMKG tidak ditemukan untuk kabupaten/kota yang dipilih.');
 }
 
-async function ambilPrakiraanDariApiBMKG(adm4) {
+function normalisasiJamTarikBMKG(nilaiRaw) {
+  const m = String(nilaiRaw || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return '06:00';
+  const hh = Math.min(23, Math.max(0, Number(m[1])));
+  const mm = Math.min(59, Math.max(0, Number(m[2])));
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+function waktuSekarangWIB() {
+  const wib = new Date(Date.now() + 7 * 3600000);
+  return {
+    tanggal: wib.toISOString().slice(0, 10),
+    jamMenit: wib.toISOString().slice(11, 16)
+  };
+}
+
+function ubahIsoKeTanggalWIB(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Date(d.getTime() + 7 * 3600000).toISOString().slice(0, 10);
+}
+
+function perbaruiProgresBMKG(tampil, selesai = 0, total = 38, teksInfo = '') {
+  const box = document.getElementById('m7-bmkg-progres-box');
+  const teksEl = document.getElementById('m7-bmkg-progres-teks');
+  const persenEl = document.getElementById('m7-bmkg-progres-persen');
+  const barEl = document.getElementById('m7-bmkg-progres-bar');
+  if (!box) return;
+  box.classList.toggle('dnc-disembunyikan', !tampil);
+  if (!tampil) return;
+  const pct = total > 0 ? Math.min(100, Math.round((selesai / total) * 100)) : 0;
+  if (teksEl) teksEl.textContent = teksInfo || `Menarik cuaca provinsi ${selesai}/${total}...`;
+  if (persenEl) persenEl.textContent = `${pct}%`;
+  if (barEl) barEl.style.width = `${pct}%`;
+}
+
+async function ambilPrakiraanDariApiBMKG(adm4, infoProv = null) {
   const kode = String(adm4 || '').trim();
   if (!kode) throw new Error('Kode wilayah ADM4 BMKG wajib diisi.');
 
   const url = `https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=${encodeURIComponent(kode)}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Gagal menghubungi API BMKG (HTTP ${res.status}). Periksa kode ADM4.`);
-  const json = await res.json();
+  const json = await fetchJsonDenganTimeout(url, 12000);
   const lokasi = json?.lokasi || json?.data?.[0]?.lokasi || {};
-  const namaWilayah = [lokasi.desa || lokasi.kecamatan, lokasi.kotkab || lokasi.provinsi].filter(Boolean).join(', ') || kode;
+  const kodeProv = String(infoProv?.p || kode.slice(0, 2)).trim().slice(0, 2);
+  const presetCocok = PRESET_WILAYAH_BMKG.find(x => x.p === kodeProv);
+  const namaProv = infoProv?.pn || lokasi.provinsi || presetCocok?.pn || '';
+  const namaWilayah = [lokasi.desa || lokasi.kecamatan, lokasi.kotkab || namaProv].filter(Boolean).join(', ') || kode;
   const blokCuaca = json?.data?.[0]?.cuaca || [];
   const flat = blokCuaca.flat();
   if (!flat.length) throw new Error('Data prakiraan cuaca BMKG kosong untuk kode wilayah tersebut.');
@@ -833,6 +1005,8 @@ async function ambilPrakiraanDariApiBMKG(adm4) {
     const slot = jam < 11 ? 'Pagi' : (jam < 16 ? 'Siang' : 'Malam');
     if (!perTanggal.has(tgl) || (jam >= 9 && jam <= 14)) {
       perTanggal.set(tgl, {
+        kode_provinsi: kodeProv,
+        nama_provinsi: namaProv,
         kode_wilayah_adm4: kode,
         nama_wilayah: namaWilayah,
         tanggal_prakiraan: tgl,
@@ -847,51 +1021,340 @@ async function ambilPrakiraanDariApiBMKG(adm4) {
   }
   const hasil = Array.from(perTanggal.values()).slice(0, 3);
   if (!hasil.length) throw new Error('Format tanggal prakiraan cuaca BMKG tidak terbaca.');
-  return { kode, namaWilayah, hasil, waktuSync };
+  return { kode, kodeProv, namaProv, namaWilayah, hasil, waktuSync };
 }
 
-function labelIntervalBMKG(menitRaw) {
-  const m = Number(menitRaw) || 360;
-  if (m < 60) return `${m} Menit`;
-  if (m === 1440) return '24 Jam (Harian)';
-  return `${Math.round(m / 60)} Jam`;
+async function muatRiwayatBMKG() {
+  let rows = [];
+  if (IS_PREVIEW) {
+    await inisialisasiSupabase();
+    rows = [...(memoriPreview.riwayat_tarik_bmkg || [])].sort(
+      (a, b) => new Date(b.waktu_tarik || b.dibuat_pada || 0) - new Date(a.waktu_tarik || a.dibuat_pada || 0)
+    );
+  } else {
+    const sb = await inisialisasiSupabase();
+    const { data, error } = await sb
+      .from('riwayat_tarik_bmkg')
+      .select('*')
+      .order('waktu_tarik', { ascending: false })
+      .limit(50);
+    if (!error && Array.isArray(data)) rows = data;
+  }
+  stateMemori.bmkgRiwayat = rows;
+  const idValid = new Set(rows.map(r => r.id));
+  stateMemori.bmkgRiwayatDipilih = new Set(
+    Array.from(stateMemori.bmkgRiwayatDipilih).filter(id => idValid.has(id))
+  );
+  renderTabelRiwayatBMKG();
+  return rows;
+}
+
+function perbaruiBarAksiRiwayatBMKG() {
+  const total = stateMemori.bmkgRiwayat.length;
+  const dipilih = stateMemori.bmkgRiwayatDipilih.size;
+  const infoEl = document.getElementById('m7-bmkg-riwayat-info');
+  const btnHapus = document.getElementById('btn-m7-hapus-riwayat-bmkg');
+  const cekSemua = document.getElementById('m7-bmkg-pilih-semua');
+  if (infoEl) infoEl.textContent = `${dipilih} riwayat dipilih`;
+  if (btnHapus) btnHapus.disabled = dipilih === 0;
+  if (cekSemua) {
+    cekSemua.disabled = total === 0;
+    cekSemua.checked = total > 0 && dipilih === total;
+    cekSemua.indeterminate = dipilih > 0 && dipilih < total;
+  }
+}
+
+function renderTabelRiwayatBMKG() {
+  const tbody = document.getElementById('m7-tbody-riwayat-bmkg');
+  if (!tbody) return;
+  const daftar = stateMemori.bmkgRiwayat || [];
+  if (!daftar.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="dnc-tabel-kosong">Belum ada riwayat penarikan data cuaca BMKG.</td></tr>';
+    perbaruiBarAksiRiwayatBMKG();
+    return;
+  }
+
+  tbody.innerHTML = daftar.map(r => {
+    const terpilih = stateMemori.bmkgRiwayatDipilih.has(r.id);
+    const berhasil = Number(r.berhasil_provinsi) || 0;
+    const total = Number(r.total_provinsi) || 0;
+    const gagal = Number(r.gagal_provinsi) || 0;
+    const totalBaris = Number(r.total_baris) || 0;
+    const status = r.status_tarik || 'Selesai';
+    const kelasStatus = status === 'Selesai'
+      ? 'dnc-badge-sukses'
+      : (status === 'Sebagian' ? 'dnc-badge-peringatan' : 'dnc-badge-bahaya');
+    const pemicu = r.pemicu || 'Manual';
+    const kelasPemicu = teks(pemicu).includes('otomatis') ? 'dnc-badge-primer' : 'dnc-badge-netral';
+    const infoJadwal = r.jadwal_jam ? `Jadwal ${r.jadwal_jam} WIB` : 'Eksekusi langsung';
+    return `
+      <tr>
+        <td class="dnc-tabel-cek" data-label="Pilih">
+          <input type="checkbox" class="cek-riwayat-bmkg" data-id="${esc(r.id)}" ${terpilih ? 'checked' : ''} aria-label="Pilih riwayat ${esc(formatTanggalWaktu(r.waktu_tarik || r.dibuat_pada))}">
+        </td>
+        <td data-label="Waktu Penarikan">
+          <strong>${esc(formatTanggalWaktu(r.waktu_tarik || r.dibuat_pada))}</strong>
+          <div style="font-size:12px;color:var(--text-muted);">${esc(r.oleh_pengguna || 'Sistem')}</div>
+        </td>
+        <td data-label="Pemicu & Jadwal">
+          <span class="dnc-badge ${kelasPemicu}">${esc(pemicu)}</span>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:3px;">${esc(infoJadwal)}</div>
+        </td>
+        <td data-label="Cakupan Provinsi">
+          <strong>${berhasil}/${total}</strong> provinsi
+          <div style="font-size:12px;color:var(--text-muted);">${totalBaris} baris prakiraan${gagal > 0 ? ` • ${gagal} gagal` : ''}</div>
+        </td>
+        <td data-label="Status">
+          <span class="dnc-badge ${kelasStatus}">${esc(status)}</span>
+        </td>
+        <td data-label="Ringkasan">
+          <span style="font-size:12.5px;color:var(--text-muted);">${esc(r.ringkasan || '-')}</span>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  perbaruiBarAksiRiwayatBMKG();
+}
+
+async function hapusRiwayatBMKGTerpilih() {
+  const ids = Array.from(stateMemori.bmkgRiwayatDipilih);
+  if (!ids.length) {
+    tampilkanToast('Pilih minimal satu riwayat penarikan terlebih dahulu.', 'peringatan');
+    return;
+  }
+  const ya = await konfirmasiAksi(
+    'Hapus Riwayat Penarikan BMKG?',
+    `Anda akan menghapus ${ids.length} riwayat penarikan beserta seluruh data prakiraan cuaca yang terkait dengannya. Lanjutkan?`,
+    'Ya, Hapus Terpilih'
+  );
+  if (!ya) return;
+
+  if (IS_PREVIEW) {
+    const idSet = new Set(ids);
+    memoriPreview.riwayat_tarik_bmkg = (memoriPreview.riwayat_tarik_bmkg || []).filter(r => !idSet.has(r.id));
+    memoriPreview.prakiraan_cuaca = (memoriPreview.prakiraan_cuaca || []).filter(c => !idSet.has(c.riwayat_id));
+  } else {
+    const sb = await inisialisasiSupabase();
+    const { error: errCuaca } = await sb.from('prakiraan_cuaca').delete().in('riwayat_id', ids);
+    if (errCuaca) throw new Error(terjemahkanErrorPg(errCuaca));
+    const { error: errRiw } = await sb.from('riwayat_tarik_bmkg').delete().in('id', ids);
+    if (errRiw) throw new Error(terjemahkanErrorPg(errRiw));
+  }
+
+  stateMemori.bmkgRiwayatDipilih.clear();
+  await Promise.all([muatRiwayatBMKG(), muatCuacaBMKG()]);
+  isiFormPengaturanM7(false);
+  tampilkanToast(`${ids.length} riwayat penarikan BMKG dan data prakiraannya berhasil dihapus.`, 'sukses');
+}
+
+async function sinkronkanCuaca38Provinsi({ pemicu = 'Manual', jadwalJam = '', tampilkanProgres = true } = {}) {
+  if (stateMemori.bmkgAutoSedangJalan) {
+    throw new Error('Penarikan cuaca BMKG sedang berjalan. Tunggu hingga selesai.');
+  }
+  stateMemori.bmkgAutoSedangJalan = true;
+
+  const adm4Default = String(stateMemori.pengaturan?.bmkg_kode_adm4 || '').trim();
+  const provDefault = adm4Default.slice(0, 2);
+  const daftarTarget = PRESET_WILAYAH_BMKG.map(preset => ({
+    p: preset.p,
+    pn: preset.pn,
+    adm4: (adm4Default && preset.p === provDefault) ? adm4Default : preset.d
+  }));
+
+  const totalProv = daftarTarget.length;
+  let selesai = 0;
+  let berhasilProv = 0;
+  const daftarGagal = [];
+  const semuaBaris = [];
+  let infoWilayahDefault = null;
+
+  if (tampilkanProgres) {
+    perbaruiProgresBMKG(true, 0, totalProv, `Menyiapkan penarikan ${totalProv} provinsi...`);
+  }
+
+  try {
+    const indeksAntrean = { nilai: 0 };
+    const ambilSatuProvinsi = async target => {
+      try {
+        return await ambilPrakiraanDariApiBMKG(target.adm4, target);
+      } catch (_) {
+        const presetFallback = PRESET_WILAYAH_BMKG.find(x => x.p === target.p);
+        const kodeUlang = (presetFallback && presetFallback.d !== target.adm4) ? presetFallback.d : target.adm4;
+        return await ambilPrakiraanDariApiBMKG(kodeUlang, target);
+      }
+    };
+
+    const jalankanWorker = async () => {
+      while (indeksAntrean.nilai < totalProv) {
+        const idx = indeksAntrean.nilai++;
+        const target = daftarTarget[idx];
+        try {
+          const resProv = await ambilSatuProvinsi(target);
+          berhasilProv++;
+          semuaBaris.push(...resProv.hasil);
+          if (target.p === provDefault) infoWilayahDefault = resProv;
+        } catch (_) {
+          daftarGagal.push(target.pn);
+        } finally {
+          selesai++;
+          if (tampilkanProgres) {
+            perbaruiProgresBMKG(true, selesai, totalProv, `Menarik ${target.pn} (${selesai}/${totalProv})...`);
+          }
+        }
+      }
+    };
+
+    const jumlahWorker = 4;
+    await Promise.all(Array.from({ length: jumlahWorker }, () => jalankanWorker()));
+
+    const gagalProv = daftarGagal.length;
+    if (!semuaBaris.length) {
+      throw new Error('Gagal menarik prakiraan cuaca dari API Publik BMKG untuk seluruh 38 provinsi. Periksa koneksi internet.');
+    }
+
+    const sekarangIso = new Date().toISOString();
+    const riwayatId = buatUUID();
+    const statusTarik = gagalProv === 0 ? 'Selesai' : (berhasilProv > 0 ? 'Sebagian' : 'Gagal');
+    const ringkasan = gagalProv === 0
+      ? `38/38 provinsi berhasil (${semuaBaris.length} baris prakiraan 3 hari)`
+      : `${berhasilProv}/${totalProv} provinsi berhasil; gagal: ${daftarGagal.slice(0, 4).join(', ')}${daftarGagal.length > 4 ? ' dll.' : ''}`;
+
+    const recordRiwayat = {
+      id: riwayatId,
+      dibuat_pada: sekarangIso,
+      waktu_tarik: sekarangIso,
+      pemicu,
+      jadwal_jam: jadwalJam || (pemicu === 'Otomatis' ? normalisasiJamTarikBMKG(stateMemori.pengaturan?.bmkg_jam_tarik) : ''),
+      total_provinsi: totalProv,
+      berhasil_provinsi: berhasilProv,
+      gagal_provinsi: gagalProv,
+      total_baris: semuaBaris.length,
+      status_tarik: statusTarik,
+      ringkasan,
+      oleh_pengguna: stateMemori.userAktif?.nama_lengkap || stateMemori.userAktif?.email || 'Sistem Otomatis'
+    };
+
+    const barisSiapSimpan = semuaBaris.map(r => ({
+      ...r,
+      riwayat_id: riwayatId,
+      disinkronkan_pada: sekarangIso
+    }));
+
+    if (tampilkanProgres) {
+      perbaruiProgresBMKG(true, totalProv, totalProv, `Menyimpan ${barisSiapSimpan.length} baris cuaca & riwayat ke database...`);
+    }
+
+    const tglWib = waktuSekarangWIB().tanggal;
+    if (IS_PREVIEW) {
+      await inisialisasiSupabase();
+      memoriPreview.riwayat_tarik_bmkg = [recordRiwayat, ...(memoriPreview.riwayat_tarik_bmkg || [])];
+      memoriPreview.prakiraan_cuaca = [
+        ...barisSiapSimpan.map(r => ({ id: buatUUID(), dibuat_pada: sekarangIso, ...r })),
+        ...(memoriPreview.prakiraan_cuaca || [])
+      ];
+      const setObj = { bmkg_terakhir_auto_tgl: tglWib };
+      if (infoWilayahDefault) {
+        setObj.bmkg_kode_adm4 = infoWilayahDefault.kode;
+        setObj.bmkg_nama_wilayah = infoWilayahDefault.namaWilayah;
+      }
+      await DB.simpanBanyakPengaturan(setObj);
+    } else {
+      const sb = await inisialisasiSupabase();
+      const { error: errRiw } = await sb.from('riwayat_tarik_bmkg').insert([recordRiwayat]);
+      if (errRiw) {
+        throw new Error(`Gagal menyimpan riwayat BMKG (${terjemahkanErrorPg(errRiw)}). Pastikan migrasi SQL BMKG 38 provinsi sudah dijalankan.`);
+      }
+
+      for (let i = 0; i < barisSiapSimpan.length; i += 100) {
+        const chunk = barisSiapSimpan.slice(i, i + 100);
+        const { error: errIns } = await sb.from('prakiraan_cuaca').insert(chunk);
+        if (errIns) {
+          await sb.from('riwayat_tarik_bmkg').delete().eq('id', riwayatId);
+          throw new Error(`Gagal menyimpan data prakiraan 38 provinsi (${terjemahkanErrorPg(errIns)}).`);
+        }
+      }
+
+      const pasanganSet = { bmkg_terakhir_auto_tgl: tglWib };
+      if (infoWilayahDefault) {
+        pasanganSet.bmkg_kode_adm4 = infoWilayahDefault.kode;
+        pasanganSet.bmkg_nama_wilayah = infoWilayahDefault.namaWilayah;
+      }
+      await DB.simpanBanyakPengaturan(pasanganSet);
+    }
+
+    try { localStorage.setItem('dnc_bmkg_auto_tgl', tglWib); } catch (_) {}
+    await Promise.all([muatRiwayatBMKG(), muatCuacaBMKG()]);
+    if (stateMemori.menuAktif === 'dnc-m7') {
+      isiFormPengaturanM7(false);
+    }
+    return { recordRiwayat, berhasilProv, gagalProv, totalBaris: barisSiapSimpan.length };
+  } finally {
+    stateMemori.bmkgAutoSedangJalan = false;
+    if (tampilkanProgres) {
+      setTimeout(() => perbaruiProgresBMKG(false), 1200);
+    }
+  }
 }
 
 async function sinkronkanCuacaBMKGManual(adm4) {
-  const { kode, namaWilayah, hasil } = await ambilPrakiraanDariApiBMKG(adm4);
+  const { kode, kodeProv, namaProv, namaWilayah, hasil } = await ambilPrakiraanDariApiBMKG(adm4);
+  const sekarangIso = new Date().toISOString();
+  const riwayatId = buatUUID();
+  const recordRiwayat = {
+    id: riwayatId,
+    dibuat_pada: sekarangIso,
+    waktu_tarik: sekarangIso,
+    pemicu: 'Manual 1 Wilayah',
+    jadwal_jam: '',
+    total_provinsi: 1,
+    berhasil_provinsi: 1,
+    gagal_provinsi: 0,
+    total_baris: hasil.length,
+    status_tarik: 'Selesai',
+    ringkasan: `${namaWilayah} (${namaProv || kodeProv}) • ${hasil.length} hari prakiraan`,
+    oleh_pengguna: stateMemori.userAktif?.nama_lengkap || stateMemori.userAktif?.email || 'Admin'
+  };
+  const barisSiap = hasil.map(r => ({
+    ...r,
+    kode_provinsi: kodeProv,
+    nama_provinsi: namaProv,
+    riwayat_id: riwayatId,
+    disinkronkan_pada: sekarangIso
+  }));
 
   if (IS_PREVIEW) {
-    memoriPreview.prakiraan_cuaca = hasil.map(r => ({ id: buatUUID(), dibuat_pada: new Date().toISOString(), ...r }));
-    const simpanSetPreview = (kunci, nilai, ket) => {
-      const idx = memoriPreview.pengaturan_sistem.findIndex(x => x.kunci_pengaturan === kunci);
-      if (idx >= 0) memoriPreview.pengaturan_sistem[idx].nilai_pengaturan = nilai;
-      else memoriPreview.pengaturan_sistem.push({ id: buatUUID(), dibuat_pada: new Date().toISOString(), kunci_pengaturan: kunci, nilai_pengaturan: nilai, keterangan: ket, diperbarui_pada: new Date().toISOString() });
-      stateMemori.pengaturan[kunci] = nilai;
-    };
-    simpanSetPreview('bmkg_kode_adm4', kode, 'Kode ADM4 BMKG');
-    simpanSetPreview('bmkg_nama_wilayah', namaWilayah, 'Nama wilayah BMKG');
-    await muatCuacaBMKG();
-    return hasil;
+    await inisialisasiSupabase();
+    memoriPreview.riwayat_tarik_bmkg = [recordRiwayat, ...(memoriPreview.riwayat_tarik_bmkg || [])];
+    memoriPreview.prakiraan_cuaca = [
+      ...barisSiap.map(r => ({ id: buatUUID(), dibuat_pada: sekarangIso, ...r })),
+      ...(memoriPreview.prakiraan_cuaca || [])
+    ];
+    await DB.simpanBanyakPengaturan({
+      bmkg_kode_adm4: kode,
+      bmkg_nama_wilayah: namaWilayah
+    });
+    await Promise.all([muatRiwayatBMKG(), muatCuacaBMKG()]);
+    return barisSiap;
   }
 
   const sb = await inisialisasiSupabase();
-  const sekarangIso = new Date().toISOString();
-  const { error: errSet } = await sb.from('pengaturan_sistem').upsert([
-    { kunci_pengaturan: 'bmkg_kode_adm4', nilai_pengaturan: kode, keterangan: 'Kode wilayah ADM4 BMKG harian', diperbarui_pada: sekarangIso },
-    { kunci_pengaturan: 'bmkg_nama_wilayah', nilai_pengaturan: namaWilayah, keterangan: 'Nama wilayah BMKG terakhir', diperbarui_pada: sekarangIso }
-  ], { onConflict: 'kunci_pengaturan' });
-  if (errSet) throw new Error(terjemahkanErrorPg(errSet));
+  await DB.simpanBanyakPengaturan({
+    bmkg_kode_adm4: kode,
+    bmkg_nama_wilayah: namaWilayah
+  });
 
-  const { error: errDel } = await sb.from('prakiraan_cuaca').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-  if (errDel) throw new Error(terjemahkanErrorPg(errDel));
+  const { error: errRiw } = await sb.from('riwayat_tarik_bmkg').insert([recordRiwayat]);
+  if (errRiw) throw new Error(terjemahkanErrorPg(errRiw));
 
-  const { error: errIns } = await sb.from('prakiraan_cuaca').insert(hasil);
-  if (errIns) throw new Error(terjemahkanErrorPg(errIns));
+  const { error: errIns } = await sb.from('prakiraan_cuaca').insert(barisSiap);
+  if (errIns) {
+    await sb.from('riwayat_tarik_bmkg').delete().eq('id', riwayatId);
+    throw new Error(terjemahkanErrorPg(errIns));
+  }
 
-  stateMemori.pengaturan.bmkg_kode_adm4 = kode;
-  stateMemori.pengaturan.bmkg_nama_wilayah = namaWilayah;
-  await muatCuacaBMKG();
-  return hasil;
+  await Promise.all([muatRiwayatBMKG(), muatCuacaBMKG()]);
+  return barisSiap;
 }
 
 async function cekDanJalankanAutoSyncBMKG() {
@@ -899,30 +1362,51 @@ async function cekDanJalankanAutoSyncBMKG() {
   const s = stateMemori.pengaturan || {};
   if (String(s.bmkg_auto_aktif) !== 'true') return;
 
-  const adm4 = String(s.bmkg_kode_adm4 || '').trim();
-  if (!adm4) return;
+  const jamTarik = normalisasiJamTarikBMKG(s.bmkg_jam_tarik);
+  const wib = waktuSekarangWIB();
+  if (wib.jamMenit < jamTarik) return;
 
-  const intervalMenit = Math.max(30, Number(s.bmkg_auto_interval_menit) || 360);
-  const terakhirSync = stateMemori.cuaca?.[0]?.disinkronkan_pada;
-  const selisihMenit = terakhirSync ? ((Date.now() - new Date(terakhirSync).getTime()) / 60000) : Infinity;
-  if (selisihMenit < intervalMenit) return;
+  let tglLokal = '';
+  try { tglLokal = localStorage.getItem('dnc_bmkg_auto_tgl') || ''; } catch (_) {}
+  const sudahTarikHariIni =
+    String(s.bmkg_terakhir_auto_tgl || '') === wib.tanggal ||
+    tglLokal === wib.tanggal ||
+    (stateMemori.bmkgRiwayat || []).some(r =>
+      Number(r.berhasil_provinsi) >= 30 && ubahIsoKeTanggalWIB(r.waktu_tarik || r.dibuat_pada) === wib.tanggal
+    );
+  if (sudahTarikHariIni) return;
+
+  const bolehTulisDb = IS_PREVIEW || stateMemori.userAktif?.role === 'admin';
+  if (bolehTulisDb) {
+    try {
+      await sinkronkanCuaca38Provinsi({
+        pemicu: 'Otomatis',
+        jadwalJam: jamTarik,
+        tampilkanProgres: stateMemori.menuAktif === 'dnc-m7'
+      });
+    } catch (_) {
+      // Abaikan error latar belakang agar tidak mengganggu aktivitas admin
+    }
+    return;
+  }
+
+  // Pengunjung login / non-admin: refresh baca-saja wilayah aktif bila belum ada data hari ini
+  const prefLokal = bacaProvinsiTerakhirLokal();
+  const kodeTarget = String(stateMemori.userAktif?.kode_provinsi || prefLokal?.kode_provinsi || '').trim().slice(0, 2);
+  const presetTarget = PRESET_WILAYAH_BMKG.find(x => x.p === kodeTarget);
+  const adm4Baca = presetTarget?.d || String(s.bmkg_kode_adm4 || '').trim();
+  if (!adm4Baca) return;
+
+  const cuacaAktif = ambilBarisCuacaUntukProvinsi(stateMemori.cuaca, kodeTarget);
+  if (cuacaAktif.length && ubahIsoKeTanggalWIB(cuacaAktif[0]?.disinkronkan_pada) === wib.tanggal) return;
 
   stateMemori.bmkgAutoSedangJalan = true;
   try {
-    const bolehTulisDb = IS_PREVIEW || stateMemori.userAktif?.role === 'admin';
-    if (bolehTulisDb) {
-      await sinkronkanCuacaBMKGManual(adm4);
-      if (stateMemori.menuAktif === 'dnc-m7') {
-        isiFormPengaturanM7(false);
-      }
-    } else {
-      // Pengunjung login/non-admin: refresh baca-saja dari API BMKG agar widget login selalu segar tanpa melanggar RLS
-      const { hasil } = await ambilPrakiraanDariApiBMKG(adm4);
-      stateMemori.cuaca = hasil;
-      renderWidgetCuacaLogin();
-    }
+    const { hasil } = await ambilPrakiraanDariApiBMKG(adm4Baca, presetTarget || null);
+    stateMemori.cuaca = saringCuacaTerbaruPerProvinsi([...hasil, ...(stateMemori.cuaca || [])]);
+    renderWidgetCuacaLogin();
   } catch (_) {
-    // Abaikan error latar belakang agar tidak mengganggu aktivitas pengguna
+    // Abaikan error latar belakang
   } finally {
     stateMemori.bmkgAutoSedangJalan = false;
   }
@@ -940,152 +1424,24 @@ function aturJadwalAutoSyncBMKG() {
   }, 60000);
 }
 
-function kunciWilayahPesertaM1() {
-  const uid = stateMemori.userAktif?.id || 'guest';
-  return `dnc_bmkg_peserta_${uid}`;
-}
-
-function bacaPreferensiWilayahPeserta() {
-  try {
-    const raw = localStorage.getItem(kunciWilayahPesertaM1());
-    return raw ? JSON.parse(raw) : null;
-  } catch (_) {
-    return null;
-  }
-}
-
-function simpanPreferensiWilayahPeserta(data) {
-  try {
-    localStorage.setItem(kunciWilayahPesertaM1(), JSON.stringify(data));
-  } catch (_) {}
-}
-
-function renderKartuCuacaPesertaM1(daftar, labelWilayah, waktuSync = '', pesanKosong = '') {
-  const labelEl = document.getElementById('m1-cuaca-wilayah-label');
-  const isiEl = document.getElementById('m1-cuaca-isi');
-  if (!isiEl) return;
-
-  if (labelEl) {
-    const infoSync = waktuSync ? ` • Update ${formatTanggalWaktu(waktuSync)}` : '';
-    labelEl.textContent = labelWilayah
-      ? `${labelWilayah}${infoSync}`
-      : 'Pilih provinsi dan kabupaten/kota untuk memantau cuaca lokal dari BMKG.';
-  }
-
-  if (!Array.isArray(daftar) || !daftar.length) {
-    isiEl.innerHTML = `
-      <div class="dnc-cuaca-dash-item" style="grid-column:1/-1;">
-        <div class="dnc-cuaca-dash-kondisi">${esc(pesanKosong || 'Belum ada data prakiraan cuaca untuk wilayah pilihan.')}</div>
-        <div class="dnc-cuaca-dash-meta">Pilih Provinsi dan Kabupaten/Kota di atas lalu klik "Simpan & Muat Cuaca".</div>
-      </div>
-    `;
-    return;
-  }
-
-  const hariIniIso = new Date().toISOString().slice(0, 10);
-  const besokIso = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-  isiEl.innerHTML = daftar.slice(0, 3).map((item, idx) => {
-    const labelHari = item.tanggal_prakiraan === hariIniIso
-      ? 'Hari Ini'
-      : item.tanggal_prakiraan === besokIso
-        ? 'Besok'
-        : (idx === 2 ? 'Lusa' : formatTanggal(item.tanggal_prakiraan));
-    return `
-      <div class="dnc-cuaca-dash-item">
-        <div class="dnc-cuaca-dash-hari">${esc(labelHari)} (${esc(formatTanggal(item.tanggal_prakiraan))})</div>
-        <div class="dnc-cuaca-dash-kondisi">${esc(item.kondisi_cuaca)}</div>
-        <div class="dnc-cuaca-dash-meta">${esc(item.suhu_celcius)}°C • RH ${esc(item.kelembapan_persen)}% • ${esc(item.slot_waktu)}</div>
-      </div>
-    `;
-  }).join('');
-}
-
-async function inisialisasiCuacaPesertaM1() {
-  const kartu = document.getElementById('dnc-m1-cuaca-peserta');
-  const selProv = document.getElementById('m1-bmkg-provinsi');
-  const selKab = document.getElementById('m1-bmkg-kabkota');
-  if (!kartu || !selProv || !selKab) return;
-
-  kartu.classList.remove('dnc-disembunyikan');
-  const pref = bacaPreferensiWilayahPeserta();
-
-  // Tampilkan segera cache peserta atau cuaca default lembaga agar tidak berkedip
-  if (pref && Array.isArray(pref.cuaca) && pref.cuaca.length) {
-    stateMemori.cuacaPeserta = pref.cuaca;
-    renderKartuCuacaPesertaM1(pref.cuaca, pref.namaWilayah || `${pref.kabNama}, ${pref.provNama}`, pref.disinkronkanPada);
-  } else if (stateMemori.cuaca.length) {
-    const c0 = stateMemori.cuaca[0];
-    renderKartuCuacaPesertaM1(stateMemori.cuaca, `Default Lembaga: ${c0.nama_wilayah || c0.kode_wilayah_adm4}`, c0.disinkronkan_pada);
-  } else {
-    renderKartuCuacaPesertaM1([], '', '', 'Memuat pilihan wilayah BMKG...');
-  }
-
-  // Muat daftar provinsi dan pulihkan pilihan tersimpan
-  try {
-    const daftarProv = await ambilDaftarWilayahBMKG('provinsi');
-    const provAwal = pref?.provKode || String(stateMemori.pengaturan.bmkg_kode_adm4 || '').slice(0, 2);
-    isiOpsiSelectWilayah(selProv, daftarProv, 'Pilih Provinsi...', provAwal);
-    if (provAwal) {
-      const daftarKab = await ambilDaftarWilayahBMKG('kabkota', provAwal);
-      const kabAwal = pref?.kabKode || formatKodeKemendagri(stateMemori.pengaturan.bmkg_kode_adm4 || '', 'kabkota');
-      isiOpsiSelectWilayah(selKab, daftarKab, 'Pilih Kabupaten / Kota...', kabAwal);
-    } else {
-      isiOpsiSelectWilayah(selKab, [], 'Pilih provinsi dahulu...');
-    }
-  } catch (_) {}
-
-  // Segarkan otomatis di latar belakang jika cache cuaca peserta sudah lebih dari 30 menit
-  if (pref?.adm4) {
-    const umurMenit = pref.disinkronkanPada ? ((Date.now() - new Date(pref.disinkronkanPada).getTime()) / 60000) : Infinity;
-    if (umurMenit >= 30) {
-      try {
-        const { hasil, namaWilayah, waktuSync } = await ambilPrakiraanDariApiBMKG(pref.adm4);
-        const diperbarui = { ...pref, namaWilayah: pref.kabNama ? `${pref.kabNama}, ${pref.provNama}` : namaWilayah, cuaca: hasil, disinkronkanPada: waktuSync };
-        simpanPreferensiWilayahPeserta(diperbarui);
-        stateMemori.cuacaPeserta = hasil;
-        renderKartuCuacaPesertaM1(hasil, diperbarui.namaWilayah, waktuSync);
-      } catch (_) {}
-    }
-  }
-}
-
-async function simpanDanMuatCuacaPesertaM1(btn) {
-  const selProv = document.getElementById('m1-bmkg-provinsi');
-  const selKab = document.getElementById('m1-bmkg-kabkota');
-  const provKode = selProv?.value || '';
-  const kabKode = selKab?.value || '';
-  if (!provKode || !kabKode) {
-    tampilkanToast('Pilih Provinsi dan Kabupaten/Kota terlebih dahulu.', 'peringatan');
-    return;
-  }
-  const provNama = selProv.options[selProv.selectedIndex]?.textContent || '';
-  const kabNama = selKab.options[selKab.selectedIndex]?.textContent || '';
-
-  await denganLoading(btn, 'Memuat Cuaca...', async () => {
-    const { adm4 } = await resolusiAdm4DariKabKota(kabKode);
-    const { hasil, namaWilayah, waktuSync } = await ambilPrakiraanDariApiBMKG(adm4);
-    const labelTampil = `${kabNama}, ${provNama}`;
-    const pref = { provKode, provNama, kabKode, kabNama, adm4, namaWilayah: labelTampil, namaDetailBmkg: namaWilayah, cuaca: hasil, disinkronkanPada: waktuSync };
-    simpanPreferensiWilayahPeserta(pref);
-    stateMemori.cuacaPeserta = hasil;
-    renderKartuCuacaPesertaM1(hasil, labelTampil, waktuSync);
-    tampilkanToast(`Prakiraan cuaca BMKG untuk ${kabNama} berhasil dimuat.`, 'sukses');
-  });
-}
+// Info cuaca difokuskan pada halaman masuk berbasis 38 provinsi (dnc-halaman-login).
 
 const DB = {
   async daftarPengguna() {
     if (IS_PREVIEW) return [...memoriPreview.pengguna];
     const sb = await inisialisasiSupabase();
-    const kolomLengkap = 'id,dibuat_pada,email,nama_lengkap,nomor_hp,role,instansi_tujuan,jenis_formasi,total_xp,status_aktif,status_pembayaran,kode_ref_daftar,catatan_pembayaran,dikonfirmasi_pada';
+    const kolomLengkap = 'id,dibuat_pada,email,nama_lengkap,nomor_hp,role,instansi_tujuan,jenis_formasi,kode_provinsi,asal_provinsi,total_xp,status_aktif,status_pembayaran,kode_ref_daftar,catatan_pembayaran,dikonfirmasi_pada';
     const res = await sb.from('pengguna').select(kolomLengkap).order('dibuat_pada', { ascending: false }).limit(200);
     if (!res.error) return res.data || [];
     const kodeErr = String(res.error.code || '');
     const msgErr = String(res.error.message || '').toLowerCase();
     if (kodeErr === '42703' || msgErr.includes('does not exist') || msgErr.includes('column')) {
-      const fb = await sb.from('pengguna').select('id,dibuat_pada,email,nama_lengkap,nomor_hp,role,instansi_tujuan,jenis_formasi,total_xp,status_aktif').order('dibuat_pada', { ascending: false }).limit(200);
-      if (fb.error) throw new Error(terjemahkanErrorPg(fb.error));
-      return (fb.data || []).map(u => ({ status_pembayaran: 'Lunas', kode_ref_daftar: '', catatan_pembayaran: '', dikonfirmasi_pada: null, ...u }));
+      const kolomQris = 'id,dibuat_pada,email,nama_lengkap,nomor_hp,role,instansi_tujuan,jenis_formasi,total_xp,status_aktif,status_pembayaran,kode_ref_daftar,catatan_pembayaran,dikonfirmasi_pada';
+      const fb1 = await sb.from('pengguna').select(kolomQris).order('dibuat_pada', { ascending: false }).limit(200);
+      if (!fb1.error) return (fb1.data || []).map(u => ({ kode_provinsi: '', asal_provinsi: '', ...u }));
+      const fb2 = await sb.from('pengguna').select('id,dibuat_pada,email,nama_lengkap,nomor_hp,role,instansi_tujuan,jenis_formasi,total_xp,status_aktif').order('dibuat_pada', { ascending: false }).limit(200);
+      if (fb2.error) throw new Error(terjemahkanErrorPg(fb2.error));
+      return (fb2.data || []).map(u => ({ kode_provinsi: '', asal_provinsi: '', status_pembayaran: 'Lunas', kode_ref_daftar: '', catatan_pembayaran: '', dikonfirmasi_pada: null, ...u }));
     }
     throw new Error(terjemahkanErrorPg(res.error));
   },
@@ -1679,11 +2035,17 @@ function renderIndikatorPreview() {
 
 function alihkanTabAuth(mode) {
   const formMasuk = document.getElementById('form-login');
+  const formLupa = document.getElementById('form-lupa-sandi');
   const formDaftar = document.getElementById('form-daftar');
   const panelQris = document.getElementById('panel-daftar-qris');
   if (formMasuk) formMasuk.classList.toggle('dnc-disembunyikan', mode !== 'masuk');
+  if (formLupa) formLupa.classList.toggle('dnc-disembunyikan', mode !== 'lupa');
   if (formDaftar) formDaftar.classList.toggle('dnc-disembunyikan', mode !== 'daftar');
   if (panelQris) panelQris.classList.toggle('dnc-disembunyikan', mode !== 'qris');
+  if (mode === 'daftar') {
+    const selProv = document.getElementById('daftar-provinsi');
+    if (selProv && selProv.options.length <= 1) isiDropdownProvinsiDaftar();
+  }
 }
 
 function renderPanelQris() {
@@ -1695,6 +2057,8 @@ function renderPanelQris() {
   const refEl = document.getElementById('qris-kode-ref');
   const imgWrap = document.getElementById('qris-gambar-tampil');
   const instEl = document.getElementById('qris-instruksi-tampil');
+  const waBox = document.getElementById('qris-wa-box');
+  const waNomorEl = document.getElementById('qris-wa-nomor-tampil');
   const catEl = document.getElementById('qris-catatan-bayar');
   const btnKonf = document.getElementById('btn-qris-konfirmasi-bayar');
 
@@ -1716,10 +2080,108 @@ function renderPanelQris() {
       imgWrap.innerHTML = `<div class="dnc-qris-preview-kosong">Barcode QRIS belum tersedia. Hubungi panitia/admin penyelenggara dengan menyebutkan kode referensi Anda.</div>`;
     }
   }
+  const waNorm = normalisasiNomorWa(s.qris_wa_admin || '');
+  if (waBox) {
+    waBox.classList.toggle('dnc-disembunyikan', !waNorm);
+    if (waNomorEl) waNomorEl.textContent = waNorm ? formatTampilNomorWa(waNorm) : '-';
+  }
   if (catEl && !catEl.value) catEl.value = user.catatan_pembayaran || '';
   if (btnKonf) {
     btnKonf.textContent = stBayar === 'Menunggu Konfirmasi' ? 'Perbarui Catatan Bayar' : 'Saya Sudah Bayar';
   }
+}
+
+function bukaWhatsappKonfirmasiQris() {
+  const s = stateMemori.pengaturan;
+  const waNorm = normalisasiNomorWa(s.qris_wa_admin || '');
+  if (!waNorm) {
+    tampilkanToast('Nomor WhatsApp Admin belum diatur oleh penyelenggara.', 'peringatan');
+    return;
+  }
+  const pending = stateMemori.pendaftaranPending;
+  const user = pending?.user || {};
+  const catatan = (document.getElementById('qris-catatan-bayar')?.value || user.catatan_pembayaran || '').trim();
+  const pesan = [
+    `Halo Admin ${s.nama_lembaga || 'Sistem Tryout CAT CPNS'},`,
+    `Saya ingin mengirimkan bukti pembayaran pendaftaran QRIS:`,
+    `- Nama: ${user.nama_lengkap || '-'}`,
+    `- Email: ${user.email || pending?.email || '-'}`,
+    `- Kode Referensi: ${user.kode_ref_daftar || '-'}`,
+    `- Nominal: ${formatRupiah(s.qris_nominal || 0)}`,
+    catatan ? `- Catatan Transfer: ${catatan}` : null,
+    `Mohon bantuannya untuk verifikasi dan aktivasi akun saya. Terima kasih.`
+  ].filter(Boolean).join('\n');
+  window.open(`https://wa.me/${waNorm}?text=${encodeURIComponent(pesan)}`, '_blank', 'noopener,noreferrer');
+}
+
+async function prosesLupaKataSandi(e) {
+  e.preventDefault();
+  const emailEl = document.getElementById('lupa-email');
+  const email = (emailEl?.value || '').trim().toLowerCase();
+  const btn = document.getElementById('btn-submit-lupa-sandi');
+  if (!email || !email.includes('@')) {
+    tampilkanToast('Masukkan alamat email terdaftar yang valid.', 'peringatan');
+    return;
+  }
+
+  await denganLoading(btn, 'Mengirim...', async () => {
+    if (IS_PREVIEW) {
+      await inisialisasiSupabase();
+      const user = memoriPreview.pengguna.find(u => teks(u.email) === email);
+      if (!user) throw new Error('Email tidak ditemukan di daftar pengguna.');
+      const sandiSementara = 'DNC-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+      user.password_hash = await hashTeks(sandiSementara);
+      document.getElementById('form-lupa-sandi').reset();
+      alihkanTabAuth('masuk');
+      document.getElementById('login-email').value = email;
+      tampilkanToast(`Mode Preview: Kata sandi sementara akun ${user.role} Anda adalah ${sandiSementara}`, 'sukses');
+      return;
+    }
+
+    await muatPengaturanSistem();
+    const gasUrl = (stateMemori.pengaturan.gas_reset_sandi_url || '').trim();
+    if (!gasUrl) {
+      throw new Error('Layanan Lupa Kata Sandi belum aktif. Hubungi Admin untuk mengisi URL Web App GAS di Pengaturan Sistem.');
+    }
+
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), 20000);
+    let res;
+    try {
+      res = await fetch(gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          aksi: 'reset_sandi',
+          email,
+          nama_lembaga: stateMemori.pengaturan.nama_lembaga || 'Sistem Tryout CAT CPNS'
+        }),
+        signal: ctrl.signal
+      });
+    } catch (err) {
+      throw new Error(err.name === 'AbortError'
+        ? 'Permintaan ke layanan email timeout. Silakan coba beberapa saat lagi.'
+        : 'Gagal menghubungi layanan email reset kata sandi. Pastikan URL Web App GAS aktif.');
+    } finally {
+      clearTimeout(tid);
+    }
+
+    let hasil = null;
+    try {
+      hasil = await res.json();
+    } catch (_) {
+      throw new Error('Respons layanan reset kata sandi tidak valid. Periksa deployment Web App GAS.');
+    }
+    if (!res.ok || !hasil?.ok) {
+      throw new Error(hasil?.pesan || hasil?.error || 'Gagal memproses permintaan reset kata sandi.');
+    }
+
+    document.getElementById('form-lupa-sandi').reset();
+    alihkanTabAuth('masuk');
+    const loginEmailEl = document.getElementById('login-email');
+    if (loginEmailEl) loginEmailEl.value = email;
+    tampilkanToast(hasil.pesan || 'Kata sandi sementara berhasil dikirim ke email Anda. Periksa kotak masuk atau folder spam.', 'sukses');
+  });
 }
 
 function arahkanKePanelQris(user, email, passwordHash) {
@@ -1899,10 +2361,18 @@ async function prosesDaftarPeserta(e) {
   const sandi = document.getElementById('daftar-password').value;
   const instansi = document.getElementById('daftar-instansi').value.trim();
   const formasi = document.getElementById('daftar-formasi').value;
+  const selProv = document.getElementById('daftar-provinsi');
+  const kodeProv = (selProv?.value || '').trim().slice(0, 2);
+  const asalProv = cariPresetProvinsi(kodeProv)?.pn || selProv?.options[selProv.selectedIndex]?.textContent || '';
   const btn = document.getElementById('btn-submit-daftar');
 
   if (!nama || !email || sandi.length < 6) {
     tampilkanToast('Nama, email, dan kata sandi (minimal 6 karakter) wajib diisi.', 'peringatan');
+    return;
+  }
+  if (!kodeProv) {
+    tampilkanToast('Asal Provinsi wajib dipilih.', 'peringatan');
+    selProv?.focus();
     return;
   }
 
@@ -1910,6 +2380,9 @@ async function prosesDaftarPeserta(e) {
     const sandiHash = await hashTeks(sandi);
     await muatPengaturanSistem();
     const wajibQris = qrisAktif();
+    simpanProvinsiTerakhirLokal(kodeProv, asalProv);
+    renderWidgetCuacaLogin(kodeProv);
+
     if (IS_PREVIEW) {
       await inisialisasiSupabase();
       if (memoriPreview.pengguna.some(u => teks(u.email) === email)) {
@@ -1925,6 +2398,8 @@ async function prosesDaftarPeserta(e) {
         role: 'peserta',
         instansi_tujuan: instansi || 'Umum',
         jenis_formasi: formasi,
+        kode_provinsi: kodeProv,
+        asal_provinsi: asalProv,
         total_xp: 0,
         status_aktif: !wajibQris,
         status_pembayaran: wajibQris ? 'Menunggu Pembayaran' : 'Gratis',
@@ -1936,7 +2411,7 @@ async function prosesDaftarPeserta(e) {
       document.getElementById('form-daftar').reset();
       if (wajibQris) {
         arahkanKePanelQris(baru, email, sandiHash);
-        tampilkanToast('Pendaftaran tersimpan. Silakan bayar via QRIS untuk aktivasi akun.', 'info');
+        tampilkanToast('Pendaftaran tersimpan. Silakan bayar via QRIS dan kirim bukti ke WhatsApp Admin.', 'info');
       } else {
         tampilkanToast('Pendaftaran berhasil. Selamat datang!', 'sukses');
         masukKeAplikasi(baru);
@@ -1945,16 +2420,36 @@ async function prosesDaftarPeserta(e) {
     }
 
     const sb = await inisialisasiSupabase();
-    const { data, error } = await sb.rpc('dnc_daftar_peserta', {
+    let resDaftar = await sb.rpc('dnc_daftar_peserta', {
       p_nama_lengkap: nama,
       p_email: email,
       p_password_hash: sandiHash,
       p_nomor_hp: hp,
       p_instansi_tujuan: instansi,
-      p_jenis_formasi: formasi
+      p_jenis_formasi: formasi,
+      p_kode_provinsi: kodeProv,
+      p_asal_provinsi: asalProv
     });
-    if (error) throw new Error(terjemahkanErrorPg(error));
-    const user = Array.isArray(data) ? data[0] : data;
+    if (resDaftar.error) {
+      const kodeErr = String(resDaftar.error.code || '');
+      const msgErr = String(resDaftar.error.message || '').toLowerCase();
+      if (kodeErr === 'PGRST202' || kodeErr === '42883' || msgErr.includes('could not find the function')) {
+        resDaftar = await sb.rpc('dnc_daftar_peserta', {
+          p_nama_lengkap: nama,
+          p_email: email,
+          p_password_hash: sandiHash,
+          p_nomor_hp: hp,
+          p_instansi_tujuan: instansi,
+          p_jenis_formasi: formasi
+        });
+      }
+    }
+    if (resDaftar.error) throw new Error(terjemahkanErrorPg(resDaftar.error));
+    const user = Array.isArray(resDaftar.data) ? resDaftar.data[0] : resDaftar.data;
+    if (user && !user.kode_provinsi) {
+      user.kode_provinsi = kodeProv;
+      user.asal_provinsi = asalProv;
+    }
     document.getElementById('form-daftar').reset();
     const belumLunas = !user?.status_aktif || user?.status_pembayaran === 'Menunggu Pembayaran' || user?.status_pembayaran === 'Menunggu Konfirmasi';
     if (belumLunas) {
@@ -1970,6 +2465,9 @@ async function prosesDaftarPeserta(e) {
 function masukKeAplikasi(user) {
   stateMemori.userAktif = user;
   stateMemori.sudahDimuat = {};
+  if (user?.kode_provinsi) {
+    simpanProvinsiTerakhirLokal(user.kode_provinsi, user.asal_provinsi || '');
+  }
   document.getElementById('dnc-halaman-login').classList.add('dnc-disembunyikan');
   document.getElementById('dnc-aplikasi').classList.remove('dnc-disembunyikan');
 
@@ -2003,7 +2501,6 @@ async function prosesKeluar() {
   }
   stateMemori.userAktif = null;
   stateMemori.sudahDimuat = {};
-  stateMemori.cuacaPeserta = [];
   document.getElementById('dnc-aplikasi').classList.add('dnc-disembunyikan');
   document.getElementById('dnc-halaman-login').classList.remove('dnc-disembunyikan');
   alihkanTabAuth('masuk');
@@ -2206,7 +2703,6 @@ async function renderDashboardPengelola() {
 
   document.getElementById('dnc-m1-subjudul').textContent = 'Ringkasan operasional Bank Soal, Paket Tryout, dan kelulusan Passing Grade SKD.';
   document.getElementById('dnc-m1-gamifikasi').classList.add('dnc-disembunyikan');
-  document.getElementById('dnc-m1-cuaca-peserta')?.classList.add('dnc-disembunyikan');
 
   document.getElementById('dnc-m1-kpi').innerHTML = `
     <div class="dnc-kpi-kartu aksen-primer">
@@ -2326,7 +2822,6 @@ async function renderDashboardPeserta(semuaRank) {
   const gamif = hitungLevelXp(user.total_xp);
 
   document.getElementById('dnc-m1-subjudul').textContent = `Selamat datang, ${user.nama_lengkap}. Pantau progres skor SKD dan paket tryout aktif Anda.`;
-  inisialisasiCuacaPesertaM1();
 
   const elGamif = document.getElementById('dnc-m1-gamifikasi');
   elGamif.classList.remove('dnc-disembunyikan');
@@ -4039,7 +4534,8 @@ async function muatMenuM7(paksa = false) {
     const [pengguna] = await Promise.all([
       DB.daftarPengguna(),
       muatPengaturanSistem(),
-      muatCuacaBMKG()
+      muatCuacaBMKG(),
+      muatRiwayatBMKG()
     ]);
     stateMemori.pengguna = pengguna;
     stateMemori.sudahDimuat.m7 = true;
@@ -4047,11 +4543,13 @@ async function muatMenuM7(paksa = false) {
   renderKartuQrisM7(true);
   renderTabelPenggunaM7();
   isiFormPengaturanM7();
+  renderTabelRiwayatBMKG();
 }
 
 function renderKartuQrisM7(sinkronInput = true) {
   const prevEl = document.getElementById('m7-qris-preview');
   const nomEl = document.getElementById('m7-qris-nominal');
+  const waEl = document.getElementById('m7-qris-wa-admin');
   const instEl = document.getElementById('m7-qris-instruksi');
   const btnHapus = document.getElementById('btn-m7-hapus-qris');
   const s = stateMemori.pengaturan;
@@ -4068,6 +4566,7 @@ function renderKartuQrisM7(sinkronInput = true) {
   }
   if (sinkronInput) {
     if (nomEl) nomEl.value = s.qris_nominal || '0';
+    if (waEl) waEl.value = s.qris_wa_admin || '';
     if (instEl) instEl.value = s.qris_instruksi || '';
   }
   if (btnHapus) btnHapus.disabled = !((s.qris_gambar_data || '').trim()) && !stateMemori.qrisDraftDataUrl;
@@ -4079,7 +4578,7 @@ function renderTabelPenggunaM7() {
 
   const filtered = stateMemori.pengguna.filter(u => {
     if (fRole && u.role !== fRole) return false;
-    if (q && !teks(`${u.nama_lengkap} ${u.email} ${u.instansi_tujuan} ${u.kode_ref_daftar || ''} ${u.status_pembayaran || ''}`).includes(q)) return false;
+    if (q && !teks(`${u.nama_lengkap} ${u.email} ${u.instansi_tujuan} ${u.asal_provinsi || ''} ${u.kode_ref_daftar || ''} ${u.status_pembayaran || ''}`).includes(q)) return false;
     return true;
   });
 
@@ -4103,7 +4602,7 @@ function renderTabelPenggunaM7() {
         <td data-label="Role"><span class="dnc-badge ${badgeRole}">${esc(u.role)}</span></td>
         <td data-label="Formasi & Instansi">
           <div>${esc(u.jenis_formasi || 'Umum')}</div>
-          <small style="color:var(--text-muted);">${esc(u.instansi_tujuan || '-')}</small>
+          <small style="color:var(--text-muted);">${esc(u.instansi_tujuan || '-')}${u.asal_provinsi ? ` • ${esc(u.asal_provinsi)}` : ''}</small>
         </td>
         <td data-label="Total XP">${esc(u.total_xp || 0)} XP</td>
         <td data-label="Status & Pembayaran">
@@ -4220,9 +4719,18 @@ function bukaModalFormPengguna(dataEdit = null) {
             </select>
           </div>
         </div>
-        <div class="dnc-grup-form">
-          <label for="fusr-instansi" class="dnc-label">Instansi Tujuan</label>
-          <input type="text" id="fusr-instansi" class="dnc-input" value="${esc(dataEdit?.instansi_tujuan || '')}">
+        <div class="dnc-form-grid-2">
+          <div class="dnc-grup-form">
+            <label for="fusr-instansi" class="dnc-label">Instansi Tujuan</label>
+            <input type="text" id="fusr-instansi" class="dnc-input" value="${esc(dataEdit?.instansi_tujuan || '')}">
+          </div>
+          <div class="dnc-grup-form">
+            <label for="fusr-provinsi" class="dnc-label">Asal Provinsi</label>
+            <select id="fusr-provinsi" class="dnc-select">
+              <option value="">-- Pilih Provinsi --</option>
+              ${[...PRESET_WILAYAH_BMKG].sort((a, b) => a.pn.localeCompare(b.pn, 'id')).map(p => `<option value="${esc(p.p)}" ${(dataEdit?.kode_provinsi || '') === p.p ? 'selected' : ''}>${esc(p.pn)}</option>`).join('')}
+            </select>
+          </div>
         </div>
         <div class="dnc-grup-form">
           <label for="fusr-sandi" class="dnc-label ${isEdit ? '' : 'dnc-label-wajib'}">Kata Sandi ${isEdit ? '(Kosongkan jika tidak diubah)' : ''}</label>
@@ -4251,6 +4759,8 @@ function bukaModalFormPengguna(dataEdit = null) {
       return;
     }
 
+    const kodeProvUsr = (document.getElementById('fusr-provinsi')?.value || '').trim().slice(0, 2);
+    const asalProvUsr = cariPresetProvinsi(kodeProvUsr)?.pn || '';
     const payload = {
       nama_lengkap: nama,
       email,
@@ -4260,6 +4770,10 @@ function bukaModalFormPengguna(dataEdit = null) {
       instansi_tujuan: document.getElementById('fusr-instansi').value.trim(),
       status_aktif: dataEdit ? dataEdit.status_aktif : true
     };
+    if (kodeProvUsr) {
+      payload.kode_provinsi = kodeProvUsr;
+      payload.asal_provinsi = asalProvUsr;
+    }
     if (sandi) payload.password_hash = await hashTeks(sandi);
 
     await denganLoading(this, 'Menyimpan...', async () => {
@@ -4320,27 +4834,38 @@ function isiFormPengaturanM7(muatDropdownWilayah = true) {
   document.getElementById('set-pg-tkp').value = s.pg_tkp_umum || '166';
   document.getElementById('set-pg-cumlaude-tiu').value = s.pg_cumlaude_tiu || '85';
   document.getElementById('set-pg-cumlaude-total').value = s.pg_cumlaude_total || '311';
+  const elGas = document.getElementById('set-gas-url');
+  if (elGas) elGas.value = s.gas_reset_sandi_url || '';
   const adm4Aktif = s.bmkg_kode_adm4 || '34.71.01.1001';
   document.getElementById('set-bmkg-adm4').value = adm4Aktif;
 
   const autoAktif = String(s.bmkg_auto_aktif) === 'true';
-  const autoInterval = String(s.bmkg_auto_interval_menit || '360');
+  const jamTarik = String(s.bmkg_jam_tarik || '06:00');
   const cekAuto = document.getElementById('set-bmkg-auto-aktif');
-  const selInterval = document.getElementById('set-bmkg-auto-interval');
+  const inpJam = document.getElementById('set-bmkg-jam-tarik');
   if (cekAuto) cekAuto.checked = autoAktif;
-  if (selInterval) selInterval.value = autoInterval;
+  if (inpJam) inpJam.value = jamTarik;
 
   const infoAuto = autoAktif
-    ? `Auto-Sync Aktif (Setiap ${labelIntervalBMKG(autoInterval)})`
-    : 'Auto-Sync Nonaktif';
+    ? `Auto-Sync 38 Provinsi Aktif (Harian ${jamTarik} WIB)`
+    : 'Auto-Sync Harian Nonaktif';
 
   const statusEl = document.getElementById('m7-bmkg-status');
   const prevEl = document.getElementById('m7-bmkg-pratinjau');
   if (stateMemori.cuaca.length) {
-    const c0 = stateMemori.cuaca[0];
+    const provUnik = new Set(
+      stateMemori.cuaca.map(c => String(c.kode_provinsi || String(c.kode_wilayah_adm4 || '').slice(0, 2)).trim().slice(0, 2)).filter(Boolean)
+    );
+    const pratinjauBaris = ambilBarisCuacaUntukProvinsi(stateMemori.cuaca, adm4Aktif.slice(0, 2)).slice(0, 3);
+    const c0 = pratinjauBaris[0] || stateMemori.cuaca[0];
+    const waktuTerbaru = stateMemori.cuaca.reduce((maks, item) => {
+      const t = new Date(item.disinkronkan_pada || 0).getTime() || 0;
+      return t > maks ? t : maks;
+    }, 0);
+    const labelWaktu = waktuTerbaru ? formatTanggalWaktu(new Date(waktuTerbaru).toISOString()) : formatTanggalWaktu(c0.disinkronkan_pada);
     statusEl.className = 'dnc-badge dnc-badge-sukses';
-    statusEl.textContent = `Tersinkron (${formatTanggalWaktu(c0.disinkronkan_pada)}) • ${c0.nama_wilayah} • ${infoAuto}`;
-    prevEl.innerHTML = stateMemori.cuaca.slice(0, 3).map(c => `
+    statusEl.textContent = `Tersinkron (${labelWaktu}) • ${provUnik.size} provinsi tersedia • Default: ${c0.nama_wilayah} • ${infoAuto}`;
+    prevEl.innerHTML = pratinjauBaris.map(c => `
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;font-size:13px;">
         <span><strong>${esc(formatTanggal(c.tanggal_prakiraan))}</strong> (${esc(c.slot_waktu)})</span>
         <span>${esc(c.kondisi_cuaca)} • ${esc(c.suhu_celcius)}°C • RH ${esc(c.kelembapan_persen)}%</span>
@@ -4361,8 +4886,20 @@ function isiFormPengaturanM7(muatDropdownWilayah = true) {
 // ===== BLOK: DNC_BOOT =====
 function pasangSemuaEvent() {
   // Auth & Login
+  document.getElementById('btn-buka-lupa-sandi')?.addEventListener('click', () => {
+    const emailLogin = document.getElementById('login-email')?.value.trim() || '';
+    const elLupa = document.getElementById('lupa-email');
+    if (elLupa && emailLogin) elLupa.value = emailLogin;
+    alihkanTabAuth('lupa');
+  });
+  document.getElementById('btn-lupa-kembali-login')?.addEventListener('click', () => alihkanTabAuth('masuk'));
+  document.getElementById('form-lupa-sandi')?.addEventListener('submit', prosesLupaKataSandi);
   document.getElementById('btn-buka-daftar').addEventListener('click', () => alihkanTabAuth('daftar'));
   document.getElementById('btn-kembali-login').addEventListener('click', () => alihkanTabAuth('masuk'));
+  document.getElementById('daftar-provinsi')?.addEventListener('change', function () {
+    if (this.value) renderWidgetCuacaLogin(this.value);
+  });
+  document.getElementById('btn-qris-kirim-wa')?.addEventListener('click', bukaWhatsappKonfirmasiQris);
   document.getElementById('btn-qris-konfirmasi-bayar')?.addEventListener('click', prosesKonfirmasiBayarQris);
   document.getElementById('btn-qris-cek-status')?.addEventListener('click', prosesCekStatusQris);
   document.getElementById('btn-qris-ke-login')?.addEventListener('click', () => {
@@ -4553,6 +5090,8 @@ function pasangSemuaEvent() {
   });
   document.getElementById('btn-m7-simpan-qris')?.addEventListener('click', async function () {
     const nominal = String(Math.max(0, Math.round(Number(document.getElementById('m7-qris-nominal')?.value) || 0)));
+    const waAdminRaw = (document.getElementById('m7-qris-wa-admin')?.value || '').trim();
+    const waAdmin = waAdminRaw ? normalisasiNomorWa(waAdminRaw) : '';
     const instruksi = (document.getElementById('m7-qris-instruksi')?.value || '').trim();
     const gambarFinal = stateMemori.qrisDraftDataUrl !== undefined
       ? stateMemori.qrisDraftDataUrl
@@ -4561,6 +5100,7 @@ function pasangSemuaEvent() {
       await DB.simpanBanyakPengaturan({
         qris_gambar_data: gambarFinal,
         qris_nominal: nominal,
+        qris_wa_admin: waAdmin,
         qris_instruksi: instruksi || 'Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran agar akun segera diaktifkan.'
       });
       stateMemori.qrisDraftDataUrl = undefined;
@@ -4592,32 +5132,18 @@ function pasangSemuaEvent() {
       return;
     }
     await denganLoading(btn, 'Menyimpan...', async () => {
+      const gasUrl = (document.getElementById('set-gas-url')?.value || '').trim();
       await DB.simpanBanyakPengaturan({
         nama_lembaga: nama,
         pg_twk_umum: document.getElementById('set-pg-twk').value || '65',
         pg_tiu_umum: document.getElementById('set-pg-tiu').value || '80',
         pg_tkp_umum: document.getElementById('set-pg-tkp').value || '166',
         pg_cumlaude_tiu: document.getElementById('set-pg-cumlaude-tiu').value || '85',
-        pg_cumlaude_total: document.getElementById('set-pg-cumlaude-total').value || '311'
+        pg_cumlaude_total: document.getElementById('set-pg-cumlaude-total').value || '311',
+        gas_reset_sandi_url: gasUrl
       });
       tampilkanToast('Pengaturan sistem berhasil disimpan.', 'sukses');
     });
-  });
-
-  // M1 Dashboard Cuaca Mandiri Peserta
-  document.getElementById('m1-bmkg-provinsi')?.addEventListener('change', async function () {
-    const selKab = document.getElementById('m1-bmkg-kabkota');
-    const provKode = this.value;
-    if (!provKode) {
-      isiOpsiSelectWilayah(selKab, [], 'Pilih provinsi dahulu...');
-      return;
-    }
-    isiOpsiSelectWilayah(selKab, [], 'Memuat kab/kota...');
-    const daftarKab = await ambilDaftarWilayahBMKG('kabkota', provKode);
-    isiOpsiSelectWilayah(selKab, daftarKab, 'Pilih Kabupaten / Kota...');
-  });
-  document.getElementById('btn-m1-simpan-wilayah')?.addEventListener('click', function () {
-    simpanDanMuatCuacaPesertaM1(this);
   });
 
   // M7 Pemilih Wilayah Berjenjang BMKG (Provinsi -> Kab/Kota -> Kecamatan -> Kelurahan/Desa)
@@ -4673,30 +5199,73 @@ function pasangSemuaEvent() {
       return;
     }
     const autoAktif = document.getElementById('set-bmkg-auto-aktif')?.checked ? 'true' : 'false';
-    const interval = document.getElementById('set-bmkg-auto-interval')?.value || '360';
+    const jamTarik = normalisasiJamTarikBMKG(document.getElementById('set-bmkg-jam-tarik')?.value || '06:00');
     await denganLoading(this, 'Menyimpan...', async () => {
       await DB.simpanBanyakPengaturan({
         bmkg_kode_adm4: adm4,
         bmkg_auto_aktif: autoAktif,
-        bmkg_auto_interval_menit: interval
+        bmkg_jam_tarik: jamTarik
       });
       aturJadwalAutoSyncBMKG();
       isiFormPengaturanM7(false);
       tampilkanToast(
         autoAktif === 'true'
-          ? `Jadwal auto-sync BMKG aktif (setiap ${labelIntervalBMKG(interval)}).`
-          : 'Auto-sync berkala BMKG dinonaktifkan.',
+          ? `Jadwal penarikan otomatis 38 provinsi aktif setiap hari pukul ${jamTarik} WIB.`
+          : 'Penarikan otomatis harian BMKG dinonaktifkan.',
         'sukses'
+      );
+    });
+  });
+
+  document.getElementById('btn-m7-sync-semua-prov')?.addEventListener('click', async function () {
+    await denganLoading(this, 'Menarik 38 Provinsi...', async () => {
+      const res = await sinkronkanCuaca38Provinsi({
+        pemicu: 'Manual',
+        jadwalJam: '',
+        tampilkanProgres: true
+      });
+      isiFormPengaturanM7(false);
+      tampilkanToast(
+        res.gagalProv === 0
+          ? `Berhasil menarik cuaca 38/38 provinsi (${res.totalBaris} baris prakiraan disimpan).`
+          : `Penarikan selesai: ${res.berhasilProv}/38 provinsi berhasil (${res.gagalProv} gagal).`,
+        res.gagalProv === 0 ? 'sukses' : 'peringatan'
       );
     });
   });
 
   document.getElementById('btn-m7-sync-bmkg').addEventListener('click', async function () {
     const adm4 = document.getElementById('set-bmkg-adm4').value.trim();
-    await denganLoading(this, 'Menarik BMKG...', async () => {
+    await denganLoading(this, 'Menarik 1 Wilayah...', async () => {
       const hasil = await sinkronkanCuacaBMKGManual(adm4);
       isiFormPengaturanM7(false);
-      tampilkanToast(`Sinkronisasi BMKG berhasil (${hasil.length} hari prakiraan disimpan).`, 'sukses');
+      tampilkanToast(`Sinkronisasi 1 wilayah default berhasil (${hasil.length} hari prakiraan disimpan).`, 'sukses');
+    });
+  });
+
+  document.getElementById('m7-bmkg-pilih-semua')?.addEventListener('change', function () {
+    stateMemori.bmkgRiwayatDipilih.clear();
+    if (this.checked) {
+      for (const r of stateMemori.bmkgRiwayat) {
+        if (r.id) stateMemori.bmkgRiwayatDipilih.add(r.id);
+      }
+    }
+    renderTabelRiwayatBMKG();
+  });
+
+  document.getElementById('m7-tbody-riwayat-bmkg')?.addEventListener('change', function (e) {
+    const cb = e.target.closest('.cek-riwayat-bmkg');
+    if (!cb) return;
+    const id = cb.dataset.id;
+    if (!id) return;
+    if (cb.checked) stateMemori.bmkgRiwayatDipilih.add(id);
+    else stateMemori.bmkgRiwayatDipilih.delete(id);
+    perbaruiBarAksiRiwayatBMKG();
+  });
+
+  document.getElementById('btn-m7-hapus-riwayat-bmkg')?.addEventListener('click', async function () {
+    await denganLoading(this, 'Menghapus...', async () => {
+      await hapusRiwayatBMKGTerpilih();
     });
   });
 
@@ -4710,6 +5279,7 @@ function pasangSemuaEvent() {
 
 async function jalankanAplikasi() {
   renderIndikatorPreview();
+  isiDropdownProvinsiDaftar();
   pasangSemuaEvent();
   try {
     await inisialisasiSupabase();

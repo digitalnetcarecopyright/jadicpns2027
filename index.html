@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#4F46E5">
   <meta name="description" content="Sistem Tryout CAT CPNS - Platform Simulasi SKD TWK, TIU, dan TKP DigitalNetCare">
   <title>Sistem Tryout CAT CPNS</title>
-  <link rel="stylesheet" href="./style.css?v=3">
+  <link rel="stylesheet" href="./style.css?v=4">
 </head>
 <body>
 
@@ -188,12 +188,40 @@
             </div>
           </div>
 
+          <div class="dnc-lupa-link-bar">
+            <button type="button" id="btn-buka-lupa-sandi" class="dnc-btn-tautan">Lupa Kata Sandi?</button>
+          </div>
+
           <button type="submit" id="btn-submit-login" class="dnc-btn dnc-btn-primer dnc-btn-penuh">Masuk</button>
 
           <div class="dnc-auth-pemisah"><span>atau</span></div>
           <div class="dnc-auth-aksi-bawah">
             <span class="dnc-auth-teks-kecil">Belum memiliki akun peserta?</span>
             <button type="button" id="btn-buka-daftar" class="dnc-btn dnc-btn-sekunder dnc-btn-penuh">Daftar sebagai Peserta</button>
+          </div>
+        </form>
+
+        <!-- Form Lupa Kata Sandi (Semua Role) -->
+        <form id="form-lupa-sandi" class="dnc-disembunyikan" novalidate>
+          <div class="dnc-login-tajuk">
+            <h2>Reset Kata Sandi</h2>
+            <p>Masukkan email akun yang terdaftar (Admin, Panitia, atau Peserta) untuk menerima kata sandi sementara.</p>
+          </div>
+
+          <div class="dnc-lupa-box">
+            Kata sandi sementara akan dikirim otomatis ke alamat email terdaftar. Segera perbarui kata sandi Anda setelah berhasil masuk kembali.
+          </div>
+
+          <div class="dnc-grup-form">
+            <label for="lupa-email" class="dnc-label dnc-label-wajib">Email Terdaftar</label>
+            <input type="email" id="lupa-email" class="dnc-input" placeholder="nama@email.com" autocomplete="email" required>
+          </div>
+
+          <button type="submit" id="btn-submit-lupa-sandi" class="dnc-btn dnc-btn-primer dnc-btn-penuh">Kirim Kata Sandi Sementara</button>
+
+          <div class="dnc-auth-pemisah"><span>atau</span></div>
+          <div class="dnc-auth-aksi-bawah">
+            <button type="button" id="btn-lupa-kembali-login" class="dnc-btn dnc-btn-sekunder dnc-btn-penuh">Kembali ke Halaman Masuk</button>
           </div>
         </form>
 
@@ -247,6 +275,14 @@
             </div>
           </div>
 
+          <div class="dnc-grup-form">
+            <label for="daftar-provinsi" class="dnc-label dnc-label-wajib">Asal Provinsi</label>
+            <select id="daftar-provinsi" class="dnc-select" required>
+              <option value="">Pilih provinsi domisili...</option>
+            </select>
+            <span class="dnc-bantuan-input">Digunakan untuk penyesuaian otomatis prakiraan cuaca BMKG wilayah Anda.</span>
+          </div>
+
           <button type="submit" id="btn-submit-daftar" class="dnc-btn dnc-btn-primer dnc-btn-penuh">Daftar Sekarang</button>
 
           <div class="dnc-auth-pemisah"><span>atau</span></div>
@@ -279,6 +315,15 @@
           </div>
 
           <p id="qris-instruksi-tampil" class="dnc-qris-instruksi">Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran di bawah ini agar akun segera diaktifkan.</p>
+
+          <div id="qris-wa-box" class="dnc-qris-wa-wajib dnc-disembunyikan">
+            <div class="dnc-qris-wa-judul">Wajib Kirim Bukti Pembayaran via WhatsApp Admin</div>
+            <p class="dnc-qris-wa-teks">Setelah menyelesaikan transfer QRIS, wajib kirim bukti pembayaran beserta nama &amp; kode referensi ke WhatsApp Admin berikut agar akun segera diaktifkan:</p>
+            <div class="dnc-qris-wa-baris">
+              <span id="qris-wa-nomor-tampil" class="dnc-qris-wa-nomor">-</span>
+              <button type="button" id="btn-qris-kirim-wa" class="dnc-btn dnc-btn-wa dnc-btn-kecil">Kirim Bukti via WhatsApp</button>
+            </div>
+          </div>
 
           <div class="dnc-grup-form" style="margin-bottom:0;">
             <label for="qris-catatan-bayar" class="dnc-label">Catatan / Bukti Transfer (Nama Pengirim / No. Ref)</label>
@@ -364,32 +409,6 @@
 
           <div id="dnc-m1-gamifikasi" class="dnc-disembunyikan"></div>
           <div id="dnc-m1-kpi" class="dnc-grid-kpi"></div>
-
-          <!-- Widget Cuaca BMKG Wilayah Mandiri Peserta -->
-          <div id="dnc-m1-cuaca-peserta" class="dnc-cuaca-dashboard-card dnc-disembunyikan" style="margin-bottom:16px;">
-            <div class="dnc-cuaca-dash-kepala">
-              <div>
-                <h2 class="dnc-kartu-judul">Prakiraan Cuaca BMKG Wilayah Anda</h2>
-                <p class="dnc-kartu-sub" id="m1-cuaca-wilayah-label">Pilih provinsi dan kabupaten/kota untuk memantau cuaca lokal dari BMKG.</p>
-              </div>
-            </div>
-            <div class="dnc-wilayah-ringkas">
-              <div class="dnc-grup-form dnc-field-grup">
-                <label for="m1-bmkg-provinsi" class="dnc-label">Provinsi</label>
-                <select id="m1-bmkg-provinsi" class="dnc-select">
-                  <option value="">Memuat provinsi...</option>
-                </select>
-              </div>
-              <div class="dnc-grup-form dnc-field-grup">
-                <label for="m1-bmkg-kabkota" class="dnc-label">Kabupaten / Kota</label>
-                <select id="m1-bmkg-kabkota" class="dnc-select" disabled>
-                  <option value="">Pilih provinsi dahulu...</option>
-                </select>
-              </div>
-              <button type="button" id="btn-m1-simpan-wilayah" class="dnc-btn dnc-btn-primer">Simpan &amp; Muat Cuaca</button>
-            </div>
-            <div id="m1-cuaca-isi" class="dnc-cuaca-dash-grid"></div>
-          </div>
 
           <div class="dnc-grid-2">
             <div class="dnc-kartu">
@@ -841,6 +860,11 @@
                     </div>
                   </div>
                   <div class="dnc-grup-form">
+                    <label for="m7-qris-wa-admin" class="dnc-label">Nomor WhatsApp Admin Konfirmasi Pembayaran</label>
+                    <input type="tel" id="m7-qris-wa-admin" class="dnc-input" placeholder="Contoh: 081234567890 atau 6281234567890">
+                    <span class="dnc-bantuan-input">Ditampilkan pada halaman QRIS pendaftaran sebagai nomor tujuan wajib kirim bukti transfer.</span>
+                  </div>
+                  <div class="dnc-grup-form">
                     <label for="m7-qris-instruksi" class="dnc-label">Instruksi Pembayaran QRIS</label>
                     <textarea id="m7-qris-instruksi" class="dnc-textarea" rows="3" placeholder="Contoh: Scan QRIS sesuai nominal, tuliskan nama/no. ref transfer, lalu klik Saya Sudah Bayar untuk aktivasi akun."></textarea>
                   </div>
@@ -920,6 +944,11 @@
                     <input type="number" id="set-pg-cumlaude-total" class="dnc-input" min="0" max="550">
                   </div>
                 </div>
+                <div class="dnc-grup-form">
+                  <label for="set-gas-url" class="dnc-label">URL Web App Google Apps Script (Layanan Lupa Kata Sandi)</label>
+                  <input type="url" id="set-gas-url" class="dnc-input" placeholder="https://script.google.com/macros/s/.../exec">
+                  <span class="dnc-bantuan-input">Endpoint Web App dari gas-layanan-dnc.gs untuk pengiriman kata sandi sementara via email bagi semua role.</span>
+                </div>
                 <button type="submit" id="btn-m7-simpan-set" class="dnc-btn dnc-btn-primer">Simpan Pengaturan</button>
               </form>
 
@@ -964,19 +993,13 @@
                   </div>
 
                   <div class="dnc-auto-sync-bar">
-                    <div class="dnc-auto-sync-opsi">
+                    <div class="dnc-auto-sync-opsi dnc-bmkg-jadwal-bar">
                       <label class="dnc-cek-label" for="set-bmkg-auto-aktif">
                         <input type="checkbox" id="set-bmkg-auto-aktif">
-                        <span>Tarik Otomatis Berkala</span>
+                        <span>Tarik Otomatis 38 Provinsi Harian</span>
                       </label>
-                      <select id="set-bmkg-auto-interval" class="dnc-select" style="width:auto;min-width:170px;">
-                        <option value="30">Setiap 30 Menit</option>
-                        <option value="60">Setiap 1 Jam</option>
-                        <option value="180">Setiap 3 Jam</option>
-                        <option value="360">Setiap 6 Jam</option>
-                        <option value="720">Setiap 12 Jam</option>
-                        <option value="1440">Setiap 24 Jam (Harian)</option>
-                      </select>
+                      <label for="set-bmkg-jam-tarik" class="dnc-label" style="margin:0;">Jam (WIB):</label>
+                      <input type="time" id="set-bmkg-jam-tarik" class="dnc-input" value="06:00" style="width:auto;min-width:128px;">
                     </div>
                     <button type="button" id="btn-m7-simpan-auto-bmkg" class="dnc-btn dnc-btn-primer dnc-btn-kecil">Simpan Jadwal</button>
                   </div>
@@ -987,12 +1010,62 @@
                   <div id="m7-bmkg-status" class="dnc-badge dnc-badge-netral" style="width:fit-content;">Belum ada data</div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-                  <button type="button" id="btn-m7-sync-bmkg" class="dnc-btn dnc-btn-aksen">
+                  <button type="button" id="btn-m7-sync-semua-prov" class="dnc-btn dnc-btn-aksen">
                     <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-cloud"></use></svg>
-                    <span>Tarik Data BMKG Sekarang</span>
+                    <span>Tarik Cuaca 38 Provinsi Sekarang</span>
+                  </button>
+                  <button type="button" id="btn-m7-sync-bmkg" class="dnc-btn dnc-btn-sekunder">
+                    <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-refresh"></use></svg>
+                    <span>Tarik 1 Wilayah Default</span>
                   </button>
                 </div>
+
+                <div id="m7-bmkg-progres-box" class="dnc-bmkg-progres dnc-disembunyikan">
+                  <div class="dnc-bmkg-progres-head">
+                    <span id="m7-bmkg-progres-teks">Menyiapkan penarikan 38 provinsi...</span>
+                    <span id="m7-bmkg-progres-persen">0%</span>
+                  </div>
+                  <div class="dnc-bmkg-progres-track">
+                    <div id="m7-bmkg-progres-bar" class="dnc-bmkg-progres-isi"></div>
+                  </div>
+                </div>
+
                 <div id="m7-bmkg-pratinjau" style="margin-top:14px;"></div>
+              </div>
+            </div>
+
+            <!-- Riwayat Penarikan Cuaca BMKG (38 Provinsi) -->
+            <div class="dnc-kartu" style="margin-top:16px;">
+              <div class="dnc-kartu-kepala">
+                <div>
+                  <h2 class="dnc-kartu-judul">Riwayat Penarikan Data Cuaca BMKG</h2>
+                  <p class="dnc-kartu-sub">Catatan penarikan cuaca berbasis 38 provinsi (manual maupun otomatis sesuai jadwal). Centang baris untuk menghapus riwayat dan data prakiraannya.</p>
+                </div>
+              </div>
+              <div class="dnc-bmkg-riwayat-bar">
+                <span id="m7-bmkg-riwayat-info" class="dnc-bmkg-riwayat-info">0 riwayat dipilih</span>
+                <button type="button" id="btn-m7-hapus-riwayat-bmkg" class="dnc-btn dnc-btn-bahaya-halus dnc-btn-kecil" disabled>Hapus Terpilih</button>
+              </div>
+              <div class="dnc-pembungkus-tabel">
+                <table class="dnc-tabel">
+                  <thead>
+                    <tr>
+                      <th class="dnc-tabel-cek">
+                        <input type="checkbox" id="m7-bmkg-pilih-semua" aria-label="Pilih semua riwayat penarikan BMKG">
+                      </th>
+                      <th>Waktu Penarikan</th>
+                      <th>Pemicu &amp; Jadwal</th>
+                      <th>Cakupan Provinsi</th>
+                      <th>Status</th>
+                      <th>Ringkasan</th>
+                    </tr>
+                  </thead>
+                  <tbody id="m7-tbody-riwayat-bmkg">
+                    <tr>
+                      <td colspan="6" class="dnc-tabel-kosong">Belum ada riwayat penarikan data cuaca BMKG.</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -1057,6 +1130,6 @@
   <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
   <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
 
-  <script type="module" src="./app.js?v=3"></script>
+  <script type="module" src="./app.js?v=4"></script>
 </body>
 </html>
