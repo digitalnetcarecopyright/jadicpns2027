@@ -140,6 +140,69 @@ function formatDurasi(detik) {
   return `${pad(jam)}:${pad(mnt)}:${pad(dtk)}`;
 }
 
+function formatRupiah(nilai) {
+  const angka = Math.max(0, Math.round(Number(nilai) || 0));
+  return 'Rp ' + angka.toLocaleString('id-ID');
+}
+
+function buatKodeRefDaftar() {
+  const alfabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let kode = 'CAT-';
+  for (let i = 0; i < 6; i++) {
+    kode += alfabet[Math.floor(Math.random() * alfabet.length)];
+  }
+  return kode;
+}
+
+function qrisAktif() {
+  return Boolean((stateMemori.pengaturan.qris_gambar_data || '').trim());
+}
+
+function kelasBadgeBayar(status) {
+  if (status === 'Lunas' || status === 'Gratis') return 'dnc-badge-sukses';
+  if (status === 'Menunggu Konfirmasi') return 'dnc-badge-primer';
+  return 'dnc-badge-peringatan';
+}
+
+function kompresGambarKeDataUrl(file, maxDim = 640, kualitas = 0.85) {
+  return new Promise((resolve, reject) => {
+    const tipeValid = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!file || !tipeValid.includes(file.type)) {
+      reject(new Error('Format gambar harus PNG, JPG, atau WebP.'));
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      reject(new Error('Ukuran file maksimal 5 MB.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.onload = ev => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('File gambar rusak atau tidak valid.'));
+      img.onload = () => {
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > maxDim || h > maxDim) {
+          const rasio = Math.min(maxDim / w, maxDim / h);
+          w = Math.max(1, Math.round(w * rasio));
+          h = Math.max(1, Math.round(h * rasio));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', kualitas));
+      };
+      img.src = String(ev.target.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 function terjemahkanErrorPg(error) {
   if (!error) return 'Terjadi kesalahan pada server.';
   const kode = String(error.code || '');
@@ -260,8 +323,13 @@ const stateMemori = {
     pg_tkp_umum: '166',
     pg_cumlaude_tiu: '85',
     pg_cumlaude_total: '311',
-    bmkg_kode_adm4: '34.71.01.1001'
+    bmkg_kode_adm4: '34.71.01.1001',
+    qris_gambar_data: '',
+    qris_nominal: '0',
+    qris_instruksi: 'Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran di bawah ini agar akun segera diaktifkan.'
   },
+  pendaftaranPending: null,
+  qrisDraftDataUrl: undefined,
   cuaca: [],
   pengguna: [],
   bankSoal: [],
@@ -316,7 +384,11 @@ async function buatMemoriPreview() {
         instansi_tujuan: 'Lembaga Penyelenggara CAT',
         jenis_formasi: 'Umum',
         total_xp: 0,
-        status_aktif: true
+        status_aktif: true,
+        status_pembayaran: 'Gratis',
+        kode_ref_daftar: '',
+        catatan_pembayaran: '',
+        dikonfirmasi_pada: null
       },
       {
         id: idPeserta,
@@ -329,7 +401,11 @@ async function buatMemoriPreview() {
         instansi_tujuan: 'Kementerian Keuangan',
         jenis_formasi: 'Umum',
         total_xp: 420,
-        status_aktif: true
+        status_aktif: true,
+        status_pembayaran: 'Lunas',
+        kode_ref_daftar: 'CAT-DEMO01',
+        catatan_pembayaran: 'Terverifikasi awal',
+        dikonfirmasi_pada: kemarin.toISOString()
       }
     ],
     bank_soal: [
@@ -456,7 +532,10 @@ async function buatMemoriPreview() {
     ],
     pengaturan_sistem: [
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'nama_lembaga', nilai_pengaturan: 'Sistem Tryout CAT CPNS', keterangan: 'Nama lembaga penyelenggara', diperbarui_pada: kemarin.toISOString() },
-      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'bmkg_kode_adm4', nilai_pengaturan: '34.71.01.1001', keterangan: 'Kode wilayah ADM4 BMKG', diperbarui_pada: kemarin.toISOString() }
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'bmkg_kode_adm4', nilai_pengaturan: '34.71.01.1001', keterangan: 'Kode wilayah ADM4 BMKG', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_gambar_data', nilai_pengaturan: '', keterangan: 'Data gambar barcode QRIS pendaftaran (Base64)', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_nominal', nilai_pengaturan: '0', keterangan: 'Biaya pendaftaran QRIS', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_instruksi', nilai_pengaturan: 'Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran agar akun segera diaktifkan.', keterangan: 'Instruksi pembayaran QRIS', diperbarui_pada: kemarin.toISOString() }
     ]
   };
 }
@@ -628,9 +707,86 @@ const DB = {
   async daftarPengguna() {
     if (IS_PREVIEW) return [...memoriPreview.pengguna];
     const sb = await inisialisasiSupabase();
-    const { data, error } = await sb.from('pengguna').select('id,dibuat_pada,email,nama_lengkap,nomor_hp,role,instansi_tujuan,jenis_formasi,total_xp,status_aktif').order('dibuat_pada', { ascending: false }).limit(200);
+    const kolomLengkap = 'id,dibuat_pada,email,nama_lengkap,nomor_hp,role,instansi_tujuan,jenis_formasi,total_xp,status_aktif,status_pembayaran,kode_ref_daftar,catatan_pembayaran,dikonfirmasi_pada';
+    const res = await sb.from('pengguna').select(kolomLengkap).order('dibuat_pada', { ascending: false }).limit(200);
+    if (!res.error) return res.data || [];
+    const kodeErr = String(res.error.code || '');
+    const msgErr = String(res.error.message || '').toLowerCase();
+    if (kodeErr === '42703' || msgErr.includes('does not exist') || msgErr.includes('column')) {
+      const fb = await sb.from('pengguna').select('id,dibuat_pada,email,nama_lengkap,nomor_hp,role,instansi_tujuan,jenis_formasi,total_xp,status_aktif').order('dibuat_pada', { ascending: false }).limit(200);
+      if (fb.error) throw new Error(terjemahkanErrorPg(fb.error));
+      return (fb.data || []).map(u => ({ status_pembayaran: 'Lunas', kode_ref_daftar: '', catatan_pembayaran: '', dikonfirmasi_pada: null, ...u }));
+    }
+    throw new Error(terjemahkanErrorPg(res.error));
+  },
+
+  async konfirmasiLunasPengguna(userId) {
+    const waktu = new Date().toISOString();
+    return await DB.simpanPengguna({
+      status_aktif: true,
+      status_pembayaran: 'Lunas',
+      dikonfirmasi_pada: waktu
+    }, userId);
+  },
+
+  async hapusPengguna(userId) {
+    if (IS_PREVIEW) {
+      const idx = memoriPreview.pengguna.findIndex(x => x.id === userId);
+      if (idx < 0) throw new Error('Pengguna tidak ditemukan.');
+      if (memoriPreview.pengguna[idx].role === 'admin') throw new Error('Akun Admin tidak dapat dihapus dari sini.');
+      memoriPreview.pengguna.splice(idx, 1);
+      const sesiHapus = new Set(memoriPreview.sesi_ujian.filter(s => s.peserta_id === userId).map(s => s.id));
+      memoriPreview.sesi_ujian = memoriPreview.sesi_ujian.filter(s => s.peserta_id !== userId);
+      memoriPreview.jawaban_peserta = memoriPreview.jawaban_peserta.filter(j => !sesiHapus.has(j.sesi_id));
+      return true;
+    }
+    const sb = await inisialisasiSupabase();
+    const resRpc = await sb.rpc('dnc_hapus_peserta', { p_user_id: userId });
+    if (!resRpc.error) return true;
+    const kodeErr = String(resRpc.error.code || '');
+    const msgErr = String(resRpc.error.message || '').toLowerCase();
+    const belumAda = kodeErr === 'PGRST202' || kodeErr === '42883' || msgErr.includes('could not find the function') || msgErr.includes('does not exist');
+    if (!belumAda) throw new Error(terjemahkanErrorPg(resRpc.error));
+    const { error } = await sb.from('pengguna').delete().eq('id', userId);
     if (error) throw new Error(terjemahkanErrorPg(error));
-    return data || [];
+    return true;
+  },
+
+  async konfirmasiBayarQris(email, passwordHash, catatan) {
+    if (IS_PREVIEW) {
+      const u = memoriPreview.pengguna.find(x => teks(x.email) === teks(email) && x.password_hash === passwordHash);
+      if (!u) throw new Error('Sesi pendaftaran tidak ditemukan. Silakan masuk ulang.');
+      u.catatan_pembayaran = catatan;
+      if (u.status_pembayaran !== 'Lunas') u.status_pembayaran = 'Menunggu Konfirmasi';
+      return { ...u };
+    }
+    const sb = await inisialisasiSupabase();
+    const { data, error } = await sb.rpc('dnc_konfirmasi_bayar_qris', {
+      p_email: email,
+      p_password_hash: passwordHash,
+      p_catatan: catatan
+    });
+    if (error) throw new Error(terjemahkanErrorPg(error));
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || !row.id) throw new Error('Data pendaftaran tidak ditemukan atau migrasi SQL belum dijalankan.');
+    return row;
+  },
+
+  async cekStatusBayarQris(email, passwordHash) {
+    if (IS_PREVIEW) {
+      const u = memoriPreview.pengguna.find(x => teks(x.email) === teks(email) && x.password_hash === passwordHash);
+      if (!u) throw new Error('Akun tidak ditemukan.');
+      return { ...u };
+    }
+    const sb = await inisialisasiSupabase();
+    const { data, error } = await sb.rpc('dnc_cek_status_bayar', {
+      p_email: email,
+      p_password_hash: passwordHash
+    });
+    if (error) throw new Error(terjemahkanErrorPg(error));
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || !row.id) throw new Error('Data pendaftaran tidak ditemukan.');
+    return row;
   },
 
   async simpanPengguna(payload, idEdit = null) {
@@ -1154,9 +1310,99 @@ function renderIndikatorPreview() {
 function alihkanTabAuth(mode) {
   const formMasuk = document.getElementById('form-login');
   const formDaftar = document.getElementById('form-daftar');
-  const isMasuk = mode === 'masuk';
-  if (formMasuk) formMasuk.classList.toggle('dnc-disembunyikan', !isMasuk);
-  if (formDaftar) formDaftar.classList.toggle('dnc-disembunyikan', isMasuk);
+  const panelQris = document.getElementById('panel-daftar-qris');
+  if (formMasuk) formMasuk.classList.toggle('dnc-disembunyikan', mode !== 'masuk');
+  if (formDaftar) formDaftar.classList.toggle('dnc-disembunyikan', mode !== 'daftar');
+  if (panelQris) panelQris.classList.toggle('dnc-disembunyikan', mode !== 'qris');
+}
+
+function renderPanelQris() {
+  const pending = stateMemori.pendaftaranPending;
+  const user = pending?.user || {};
+  const s = stateMemori.pengaturan;
+  const badgeEl = document.getElementById('qris-status-badge');
+  const nomEl = document.getElementById('qris-nominal-tampil');
+  const refEl = document.getElementById('qris-kode-ref');
+  const imgWrap = document.getElementById('qris-gambar-tampil');
+  const instEl = document.getElementById('qris-instruksi-tampil');
+  const catEl = document.getElementById('qris-catatan-bayar');
+  const btnKonf = document.getElementById('btn-qris-konfirmasi-bayar');
+
+  const stBayar = user.status_pembayaran || 'Menunggu Pembayaran';
+  if (badgeEl) {
+    badgeEl.className = `dnc-badge ${kelasBadgeBayar(stBayar)}`;
+    badgeEl.textContent = stBayar;
+  }
+  if (nomEl) nomEl.textContent = formatRupiah(s.qris_nominal || 0);
+  if (refEl) refEl.textContent = user.kode_ref_daftar || '-';
+  if (instEl) {
+    instEl.textContent = s.qris_instruksi || 'Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran di bawah ini agar akun segera diaktifkan.';
+  }
+  if (imgWrap) {
+    const src = (s.qris_gambar_data || '').trim();
+    if (src) {
+      imgWrap.innerHTML = `<img src="${esc(src)}" alt="Barcode QRIS Pendaftaran">`;
+    } else {
+      imgWrap.innerHTML = `<div class="dnc-qris-preview-kosong">Barcode QRIS belum tersedia. Hubungi panitia/admin penyelenggara dengan menyebutkan kode referensi Anda.</div>`;
+    }
+  }
+  if (catEl && !catEl.value) catEl.value = user.catatan_pembayaran || '';
+  if (btnKonf) {
+    btnKonf.textContent = stBayar === 'Menunggu Konfirmasi' ? 'Perbarui Catatan Bayar' : 'Saya Sudah Bayar';
+  }
+}
+
+function arahkanKePanelQris(user, email, passwordHash) {
+  stateMemori.pendaftaranPending = { email, passwordHash, user };
+  const catEl = document.getElementById('qris-catatan-bayar');
+  if (catEl) catEl.value = user.catatan_pembayaran || '';
+  alihkanTabAuth('qris');
+  renderPanelQris();
+}
+
+async function prosesKonfirmasiBayarQris() {
+  const pending = stateMemori.pendaftaranPending;
+  if (!pending) {
+    tampilkanToast('Tidak ada data pendaftaran aktif. Silakan masuk kembali.', 'peringatan');
+    alihkanTabAuth('masuk');
+    return;
+  }
+  const catatan = document.getElementById('qris-catatan-bayar').value.trim();
+  if (!catatan) {
+    tampilkanToast('Tuliskan nama pengirim atau nomor referensi transfer terlebih dahulu.', 'peringatan');
+    return;
+  }
+  const btn = document.getElementById('btn-qris-konfirmasi-bayar');
+  await denganLoading(btn, 'Mengirim...', async () => {
+    const terbaru = await DB.konfirmasiBayarQris(pending.email, pending.passwordHash, catatan);
+    pending.user = { ...pending.user, ...terbaru };
+    renderPanelQris();
+    tampilkanToast('Konfirmasi pembayaran terkirim! Tunggu Admin mengaktifkan akun Anda.', 'sukses');
+  });
+}
+
+async function prosesCekStatusQris() {
+  const pending = stateMemori.pendaftaranPending;
+  if (!pending) {
+    tampilkanToast('Silakan masuk memakai email dan kata sandi Anda.', 'peringatan');
+    alihkanTabAuth('masuk');
+    return;
+  }
+  const btn = document.getElementById('btn-qris-cek-status');
+  await denganLoading(btn, 'Memeriksa...', async () => {
+    const terbaru = await DB.cekStatusBayarQris(pending.email, pending.passwordHash);
+    pending.user = { ...pending.user, ...terbaru };
+    if (terbaru.status_aktif) {
+      stateMemori.pendaftaranPending = null;
+      const catEl = document.getElementById('qris-catatan-bayar');
+      if (catEl) catEl.value = '';
+      tampilkanToast('Akun telah aktif! Pembayaran berhasil dikonfirmasi.', 'sukses');
+      masukKeAplikasi(terbaru);
+      return;
+    }
+    renderPanelQris();
+    tampilkanToast(`Status akun saat ini: ${terbaru.status_pembayaran || 'Menunggu Pembayaran'}.`, 'info');
+  });
 }
 
 async function prosesLogin(e) {
@@ -1179,7 +1425,14 @@ async function prosesLogin(e) {
         u => teks(u.email) === email && u.password_hash === sandiHash
       );
       if (!user) throw new Error('Email atau kata sandi tidak cocok.');
-      if (!user.status_aktif) throw new Error('Akun ini sedang dinonaktifkan.');
+      if (!user.status_aktif) {
+        if (user.status_pembayaran === 'Menunggu Pembayaran' || user.status_pembayaran === 'Menunggu Konfirmasi') {
+          arahkanKePanelQris(user, email, sandiHash);
+          tampilkanToast('Akun menunggu pembayaran/konfirmasi QRIS.', 'peringatan');
+          return;
+        }
+        throw new Error('Akun ini sedang dinonaktifkan.');
+      }
       masukKeAplikasi(user);
       return;
     }
@@ -1219,7 +1472,15 @@ async function prosesLogin(e) {
     }
 
     if (userNonAdmin) {
-      if (!userNonAdmin.status_aktif) throw new Error('Akun Anda sedang dinonaktifkan.');
+      if (!userNonAdmin.status_aktif) {
+        if (userNonAdmin.status_pembayaran === 'Menunggu Pembayaran' || userNonAdmin.status_pembayaran === 'Menunggu Konfirmasi') {
+          await muatPengaturanSistem();
+          arahkanKePanelQris(userNonAdmin, email, sandiHash);
+          tampilkanToast('Akun menunggu pembayaran/konfirmasi QRIS.', 'peringatan');
+          return;
+        }
+        throw new Error('Akun Anda sedang dinonaktifkan.');
+      }
       masukKeAplikasi(userNonAdmin);
       return;
     }
@@ -1277,6 +1538,8 @@ async function prosesDaftarPeserta(e) {
 
   await denganLoading(btn, 'Mendaftarkan...', async () => {
     const sandiHash = await hashTeks(sandi);
+    await muatPengaturanSistem();
+    const wajibQris = qrisAktif();
     if (IS_PREVIEW) {
       await inisialisasiSupabase();
       if (memoriPreview.pengguna.some(u => teks(u.email) === email)) {
@@ -1293,11 +1556,21 @@ async function prosesDaftarPeserta(e) {
         instansi_tujuan: instansi || 'Umum',
         jenis_formasi: formasi,
         total_xp: 0,
-        status_aktif: true
+        status_aktif: !wajibQris,
+        status_pembayaran: wajibQris ? 'Menunggu Pembayaran' : 'Gratis',
+        kode_ref_daftar: wajibQris ? buatKodeRefDaftar() : '',
+        catatan_pembayaran: '',
+        dikonfirmasi_pada: null
       };
       memoriPreview.pengguna.unshift(baru);
-      tampilkanToast('Pendaftaran berhasil. Selamat datang!', 'sukses');
-      masukKeAplikasi(baru);
+      document.getElementById('form-daftar').reset();
+      if (wajibQris) {
+        arahkanKePanelQris(baru, email, sandiHash);
+        tampilkanToast('Pendaftaran tersimpan. Silakan bayar via QRIS untuk aktivasi akun.', 'info');
+      } else {
+        tampilkanToast('Pendaftaran berhasil. Selamat datang!', 'sukses');
+        masukKeAplikasi(baru);
+      }
       return;
     }
 
@@ -1312,6 +1585,13 @@ async function prosesDaftarPeserta(e) {
     });
     if (error) throw new Error(terjemahkanErrorPg(error));
     const user = Array.isArray(data) ? data[0] : data;
+    document.getElementById('form-daftar').reset();
+    const belumLunas = !user?.status_aktif || user?.status_pembayaran === 'Menunggu Pembayaran' || user?.status_pembayaran === 'Menunggu Konfirmasi';
+    if (belumLunas) {
+      arahkanKePanelQris(user, email, sandiHash);
+      tampilkanToast('Pendaftaran tersimpan. Silakan selesaikan pembayaran QRIS.', 'info');
+      return;
+    }
     tampilkanToast('Pendaftaran peserta berhasil!', 'sukses');
     masukKeAplikasi(user);
   });
@@ -3389,8 +3669,33 @@ async function muatMenuM7(paksa = false) {
     stateMemori.pengguna = pengguna;
     stateMemori.sudahDimuat.m7 = true;
   }
+  renderKartuQrisM7(true);
   renderTabelPenggunaM7();
   isiFormPengaturanM7();
+}
+
+function renderKartuQrisM7(sinkronInput = true) {
+  const prevEl = document.getElementById('m7-qris-preview');
+  const nomEl = document.getElementById('m7-qris-nominal');
+  const instEl = document.getElementById('m7-qris-instruksi');
+  const btnHapus = document.getElementById('btn-m7-hapus-qris');
+  const s = stateMemori.pengaturan;
+  const srcAktif = stateMemori.qrisDraftDataUrl !== undefined
+    ? stateMemori.qrisDraftDataUrl
+    : (s.qris_gambar_data || '').trim();
+
+  if (prevEl) {
+    if (srcAktif) {
+      prevEl.innerHTML = `<img src="${esc(srcAktif)}" alt="Pratinjau Barcode QRIS">`;
+    } else {
+      prevEl.innerHTML = `<div class="dnc-qris-preview-kosong">Belum ada gambar barcode QRIS terunggah.</div>`;
+    }
+  }
+  if (sinkronInput) {
+    if (nomEl) nomEl.value = s.qris_nominal || '0';
+    if (instEl) instEl.value = s.qris_instruksi || '';
+  }
+  if (btnHapus) btnHapus.disabled = !((s.qris_gambar_data || '').trim()) && !stateMemori.qrisDraftDataUrl;
 }
 
 function renderTabelPenggunaM7() {
@@ -3399,7 +3704,7 @@ function renderTabelPenggunaM7() {
 
   const filtered = stateMemori.pengguna.filter(u => {
     if (fRole && u.role !== fRole) return false;
-    if (q && !teks(`${u.nama_lengkap} ${u.email} ${u.instansi_tujuan}`).includes(q)) return false;
+    if (q && !teks(`${u.nama_lengkap} ${u.email} ${u.instansi_tujuan} ${u.kode_ref_daftar || ''} ${u.status_pembayaran || ''}`).includes(q)) return false;
     return true;
   });
 
@@ -3412,6 +3717,10 @@ function renderTabelPenggunaM7() {
 
   tbody.innerHTML = filtered.map(u => {
     const badgeRole = u.role === 'admin' ? 'dnc-badge-primer' : (u.role === 'panitia' ? 'dnc-badge-peringatan' : 'dnc-badge-netral');
+    const stBayar = u.status_pembayaran || (u.status_aktif ? 'Lunas' : 'Menunggu Pembayaran');
+    const perluKonfirmasi = u.role === 'peserta' && (stBayar === 'Menunggu Pembayaran' || stBayar === 'Menunggu Konfirmasi');
+    const bolehHapus = u.role !== 'admin' && (!stateMemori.userAktif || u.id !== stateMemori.userAktif.id);
+    const labelAktif = u.status_aktif ? 'Aktif' : (perluKonfirmasi ? 'Terkunci' : 'Nonaktif');
     return `
       <tr>
         <td data-label="Nama Lengkap"><strong>${esc(u.nama_lengkap)}</strong></td>
@@ -3422,16 +3731,42 @@ function renderTabelPenggunaM7() {
           <small style="color:var(--text-muted);">${esc(u.instansi_tujuan || '-')}</small>
         </td>
         <td data-label="Total XP">${esc(u.total_xp || 0)} XP</td>
-        <td data-label="Status"><span class="dnc-badge ${u.status_aktif ? 'dnc-badge-sukses' : 'dnc-badge-bahaya'}">${u.status_aktif ? 'Aktif' : 'Nonaktif'}</span></td>
+        <td data-label="Status & Pembayaran">
+          <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start;">
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              <span class="dnc-badge ${u.status_aktif ? 'dnc-badge-sukses' : 'dnc-badge-bahaya'}">${esc(labelAktif)}</span>
+              ${u.role === 'peserta' ? `<span class="dnc-badge ${kelasBadgeBayar(stBayar)}">${esc(stBayar)}</span>` : ''}
+            </div>
+            ${u.kode_ref_daftar ? `<small class="dnc-qris-kode">Ref: ${esc(u.kode_ref_daftar)}</small>` : ''}
+            ${u.catatan_pembayaran ? `<small style="color:var(--text-muted);">Catatan: ${esc(u.catatan_pembayaran)}</small>` : ''}
+          </div>
+        </td>
         <td data-label="Aksi">
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <div class="dnc-m7-aksi-grup">
+            ${perluKonfirmasi ? `<button type="button" class="dnc-btn dnc-btn-aksen dnc-btn-kecil" data-m7-lunas="${esc(u.id)}">Konfirmasi Lunas</button>` : ''}
             <button type="button" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" data-m7-edit="${esc(u.id)}">Edit</button>
-            <button type="button" class="dnc-btn ${u.status_aktif ? 'dnc-btn-bahaya' : 'dnc-btn-aksen'} dnc-btn-kecil" data-m7-toggle="${esc(u.id)}">${u.status_aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>
+            <button type="button" class="dnc-btn ${u.status_aktif ? 'dnc-btn-bahaya' : 'dnc-btn-primer'} dnc-btn-kecil" data-m7-toggle="${esc(u.id)}">${u.status_aktif ? 'Nonaktifkan' : 'Aktifkan'}</button>
+            ${bolehHapus ? `<button type="button" class="dnc-btn dnc-btn-bahaya-halus dnc-btn-kecil" data-m7-hapus="${esc(u.id)}">Hapus</button>` : ''}
           </div>
         </td>
       </tr>
     `;
   }).join('');
+
+  tbody.querySelectorAll('[data-m7-lunas]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const u = stateMemori.pengguna.find(x => x.id === btn.dataset.m7Lunas);
+      if (!u) return;
+      const ya = await konfirmasiAksi('Konfirmasi Pembayaran Lunas?', `Aktifkan akun ${u.nama_lengkap} (${u.kode_ref_daftar || u.email}) dan tandai pembayaran sebagai Lunas?`, 'Ya, Konfirmasi Lunas');
+      if (!ya) return;
+      await denganLoading(btn, 'Mengaktifkan...', async () => {
+        await DB.konfirmasiLunasPengguna(u.id);
+        stateMemori.sudahDimuat.m1 = false;
+        tampilkanToast(`Akun ${u.nama_lengkap} telah dikonfirmasi Lunas dan aktif.`, 'sukses');
+        await muatMenuM7(true);
+      });
+    });
+  });
 
   tbody.querySelectorAll('[data-m7-edit]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -3451,6 +3786,23 @@ function renderTabelPenggunaM7() {
       await denganLoading(btn, '...', async () => {
         await DB.simpanPengguna({ status_aktif: !u.status_aktif }, u.id);
         tampilkanToast(`Status akun ${u.nama_lengkap} berhasil diperbarui.`, 'sukses');
+        await muatMenuM7(true);
+      });
+    });
+  });
+
+  tbody.querySelectorAll('[data-m7-hapus]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const u = stateMemori.pengguna.find(x => x.id === btn.dataset.m7Hapus);
+      if (!u) return;
+      const ya = await konfirmasiAksi('Hapus Akun Pengguna?', `Hapus permanen akun ${u.nama_lengkap} (${u.email}) beserta riwayat sesi ujian terkait? Tindakan ini tidak dapat dibatalkan.`, 'Ya, Hapus');
+      if (!ya) return;
+      await denganLoading(btn, 'Menghapus...', async () => {
+        await DB.hapusPengguna(u.id);
+        stateMemori.sudahDimuat.m1 = false;
+        stateMemori.sudahDimuat.m5 = false;
+        stateMemori.sudahDimuat.m6 = false;
+        tampilkanToast(`Akun ${u.nama_lengkap} berhasil dihapus.`, 'sukses');
         await muatMenuM7(true);
       });
     });
@@ -3580,6 +3932,14 @@ function pasangSemuaEvent() {
   // Auth & Login
   document.getElementById('btn-buka-daftar').addEventListener('click', () => alihkanTabAuth('daftar'));
   document.getElementById('btn-kembali-login').addEventListener('click', () => alihkanTabAuth('masuk'));
+  document.getElementById('btn-qris-konfirmasi-bayar')?.addEventListener('click', prosesKonfirmasiBayarQris);
+  document.getElementById('btn-qris-cek-status')?.addEventListener('click', prosesCekStatusQris);
+  document.getElementById('btn-qris-ke-login')?.addEventListener('click', () => {
+    stateMemori.pendaftaranPending = null;
+    const catEl = document.getElementById('qris-catatan-bayar');
+    if (catEl) catEl.value = '';
+    alihkanTabAuth('masuk');
+  });
   document.getElementById('form-login').addEventListener('submit', prosesLogin);
   document.getElementById('form-daftar').addEventListener('submit', prosesDaftarPeserta);
   document.getElementById('btn-eye-login').addEventListener('click', function () { togglePassword('login-password', this); });
@@ -3747,6 +4107,50 @@ function pasangSemuaEvent() {
   document.getElementById('btn-m7-tambah-pengguna').addEventListener('click', () => bukaModalFormPengguna(null));
   document.getElementById('m7-cari').addEventListener('input', renderTabelPenggunaM7);
   document.getElementById('m7-filter-role').addEventListener('change', renderTabelPenggunaM7);
+  document.getElementById('m7-qris-file')?.addEventListener('change', async function () {
+    const file = this.files && this.files[0];
+    if (!file) return;
+    try {
+      const dataUrl = await kompresGambarKeDataUrl(file);
+      stateMemori.qrisDraftDataUrl = dataUrl;
+      renderKartuQrisM7(false);
+      tampilkanToast('Pratinjau gambar QRIS siap. Klik Simpan Pengaturan QRIS.', 'info');
+    } catch (err) {
+      this.value = '';
+      tampilkanToast(err.message || 'Gagal memproses gambar QRIS.', 'error');
+    }
+  });
+  document.getElementById('btn-m7-simpan-qris')?.addEventListener('click', async function () {
+    const nominal = String(Math.max(0, Math.round(Number(document.getElementById('m7-qris-nominal')?.value) || 0)));
+    const instruksi = (document.getElementById('m7-qris-instruksi')?.value || '').trim();
+    const gambarFinal = stateMemori.qrisDraftDataUrl !== undefined
+      ? stateMemori.qrisDraftDataUrl
+      : (stateMemori.pengaturan.qris_gambar_data || '');
+    await denganLoading(this, 'Menyimpan...', async () => {
+      await DB.simpanBanyakPengaturan({
+        qris_gambar_data: gambarFinal,
+        qris_nominal: nominal,
+        qris_instruksi: instruksi || 'Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran agar akun segera diaktifkan.'
+      });
+      stateMemori.qrisDraftDataUrl = undefined;
+      const inpFile = document.getElementById('m7-qris-file');
+      if (inpFile) inpFile.value = '';
+      renderKartuQrisM7(true);
+      tampilkanToast(gambarFinal ? 'Pengaturan QRIS disimpan. Pendaftar baru otomatis terkunci menunggu pembayaran.' : 'Pengaturan biaya & instruksi QRIS disimpan.', 'sukses');
+    });
+  });
+  document.getElementById('btn-m7-hapus-qris')?.addEventListener('click', async function () {
+    const ya = await konfirmasiAksi('Hapus Barcode QRIS?', 'Setelah dihapus, pendaftaran peserta baru akan kembali langsung aktif tanpa verifikasi QRIS.', 'Ya, Hapus');
+    if (!ya) return;
+    await denganLoading(this, 'Menghapus...', async () => {
+      await DB.simpanBanyakPengaturan({ qris_gambar_data: '' });
+      stateMemori.qrisDraftDataUrl = undefined;
+      const inpFile = document.getElementById('m7-qris-file');
+      if (inpFile) inpFile.value = '';
+      renderKartuQrisM7(true);
+      tampilkanToast('Barcode QRIS berhasil dihapus.', 'sukses');
+    });
+  });
 
   document.getElementById('form-m7-pengaturan').addEventListener('submit', async e => {
     e.preventDefault();

@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#4F46E5">
   <meta name="description" content="Sistem Tryout CAT CPNS - Platform Simulasi SKD TWK, TIU, dan TKP DigitalNetCare">
   <title>Sistem Tryout CAT CPNS</title>
-  <link rel="stylesheet" href="./style.css?v=2">
+  <link rel="stylesheet" href="./style.css?v=3">
 </head>
 <body>
 
@@ -247,7 +247,7 @@
             </div>
           </div>
 
-          <button type="submit" id="btn-submit-daftar" class="dnc-btn dnc-btn-primer dnc-btn-penuh">Daftar &amp; Masuk</button>
+          <button type="submit" id="btn-submit-daftar" class="dnc-btn dnc-btn-primer dnc-btn-penuh">Daftar Sekarang</button>
 
           <div class="dnc-auth-pemisah"><span>atau</span></div>
           <div class="dnc-auth-aksi-bawah">
@@ -255,6 +255,42 @@
             <button type="button" id="btn-kembali-login" class="dnc-btn dnc-btn-sekunder dnc-btn-penuh">Sudah punya akun? Masuk</button>
           </div>
         </form>
+
+        <!-- Panel Pembayaran QRIS Pasca-Daftar -->
+        <div id="panel-daftar-qris" class="dnc-qris-box dnc-disembunyikan">
+          <div class="dnc-qris-head">
+            <h3>Pembayaran Pendaftaran QRIS</h3>
+            <span id="qris-status-badge" class="dnc-badge dnc-badge-peringatan">Menunggu Pembayaran</span>
+          </div>
+
+          <div class="dnc-qris-meta">
+            <div class="dnc-qris-meta-baris">
+              <span>Biaya Pendaftaran</span>
+              <strong id="qris-nominal-tampil" class="dnc-qris-nominal">Rp 0</strong>
+            </div>
+            <div class="dnc-qris-meta-baris">
+              <span>Kode Referensi</span>
+              <span id="qris-kode-ref" class="dnc-qris-kode">-</span>
+            </div>
+          </div>
+
+          <div id="qris-gambar-tampil" class="dnc-qris-img-wrap">
+            <div class="dnc-qris-preview-kosong">Memuat barcode QRIS dari sistem...</div>
+          </div>
+
+          <p id="qris-instruksi-tampil" class="dnc-qris-instruksi">Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran di bawah ini agar akun segera diaktifkan.</p>
+
+          <div class="dnc-grup-form" style="margin-bottom:0;">
+            <label for="qris-catatan-bayar" class="dnc-label">Catatan / Bukti Transfer (Nama Pengirim / No. Ref)</label>
+            <input type="text" id="qris-catatan-bayar" class="dnc-input" placeholder="Contoh: Transfer DANA a.n. Budi - Ref 88412">
+          </div>
+
+          <div class="dnc-qris-aksi">
+            <button type="button" id="btn-qris-konfirmasi-bayar" class="dnc-btn dnc-btn-aksen">Saya Sudah Bayar</button>
+            <button type="button" id="btn-qris-cek-status" class="dnc-btn dnc-btn-primer">Cek Status Aktivasi</button>
+          </div>
+          <button type="button" id="btn-qris-ke-login" class="dnc-btn dnc-btn-sekunder dnc-btn-penuh">Kembali ke Halaman Masuk</button>
+        </div>
       </div>
 
       <footer class="dnc-footer">DigitalNetCare@copyright</footer>
@@ -328,6 +364,32 @@
 
           <div id="dnc-m1-gamifikasi" class="dnc-disembunyikan"></div>
           <div id="dnc-m1-kpi" class="dnc-grid-kpi"></div>
+
+          <!-- Widget Cuaca BMKG Wilayah Mandiri Peserta -->
+          <div id="dnc-m1-cuaca-peserta" class="dnc-cuaca-dashboard-card dnc-disembunyikan" style="margin-bottom:16px;">
+            <div class="dnc-cuaca-dash-kepala">
+              <div>
+                <h2 class="dnc-kartu-judul">Prakiraan Cuaca BMKG Wilayah Anda</h2>
+                <p class="dnc-kartu-sub" id="m1-cuaca-wilayah-label">Pilih provinsi dan kabupaten/kota untuk memantau cuaca lokal dari BMKG.</p>
+              </div>
+            </div>
+            <div class="dnc-wilayah-ringkas">
+              <div class="dnc-grup-form dnc-field-grup">
+                <label for="m1-bmkg-provinsi" class="dnc-label">Provinsi</label>
+                <select id="m1-bmkg-provinsi" class="dnc-select">
+                  <option value="">Memuat provinsi...</option>
+                </select>
+              </div>
+              <div class="dnc-grup-form dnc-field-grup">
+                <label for="m1-bmkg-kabkota" class="dnc-label">Kabupaten / Kota</label>
+                <select id="m1-bmkg-kabkota" class="dnc-select" disabled>
+                  <option value="">Pilih provinsi dahulu...</option>
+                </select>
+              </div>
+              <button type="button" id="btn-m1-simpan-wilayah" class="dnc-btn dnc-btn-primer">Simpan &amp; Muat Cuaca</button>
+            </div>
+            <div id="m1-cuaca-isi" class="dnc-cuaca-dash-grid"></div>
+          </div>
 
           <div class="dnc-grid-2">
             <div class="dnc-kartu">
@@ -754,10 +816,46 @@
 
           <!-- Subtab Pengguna -->
           <div id="m7-panel-pengguna">
+            <!-- Pengaturan Pembayaran QRIS Pendaftaran -->
+            <div id="card-m7-qris" class="dnc-kartu" style="margin-bottom:16px;">
+              <div class="dnc-kartu-kepala">
+                <div>
+                  <h2 class="dnc-kartu-judul">Pengaturan Barcode QRIS Pendaftaran Peserta</h2>
+                  <p class="dnc-kartu-sub">Unggah gambar barcode QRIS resmi penyelenggara. Jika QRIS aktif, pendaftar baru otomatis masuk status terkunci hingga pembayaran dikonfirmasi Lunas.</p>
+                </div>
+              </div>
+              <div class="dnc-qris-admin-grid">
+                <div id="m7-qris-preview" class="dnc-qris-img-wrap">
+                  <div class="dnc-qris-preview-kosong">Belum ada gambar barcode QRIS terunggah.</div>
+                </div>
+                <div>
+                  <div class="dnc-form-grid-2">
+                    <div class="dnc-grup-form">
+                      <label for="m7-qris-file" class="dnc-label">Upload Gambar Barcode QRIS (PNG/JPG)</label>
+                      <input type="file" id="m7-qris-file" accept="image/png,image/jpeg,image/webp" class="dnc-input">
+                      <span class="dnc-bantuan-input">Gambar otomatis dikompresi ringan agar cepat tampil saat pendaftaran.</span>
+                    </div>
+                    <div class="dnc-grup-form">
+                      <label for="m7-qris-nominal" class="dnc-label">Biaya Pendaftaran (Rp)</label>
+                      <input type="number" id="m7-qris-nominal" class="dnc-input" min="0" step="1000" placeholder="Contoh: 50000">
+                    </div>
+                  </div>
+                  <div class="dnc-grup-form">
+                    <label for="m7-qris-instruksi" class="dnc-label">Instruksi Pembayaran QRIS</label>
+                    <textarea id="m7-qris-instruksi" class="dnc-textarea" rows="3" placeholder="Contoh: Scan QRIS sesuai nominal, tuliskan nama/no. ref transfer, lalu klik Saya Sudah Bayar untuk aktivasi akun."></textarea>
+                  </div>
+                  <div class="dnc-m7-aksi-grup">
+                    <button type="button" id="btn-m7-simpan-qris" class="dnc-btn dnc-btn-primer">Simpan Pengaturan QRIS</button>
+                    <button type="button" id="btn-m7-hapus-qris" class="dnc-btn dnc-btn-bahaya-halus">Hapus Barcode QRIS</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div class="dnc-toolbar">
               <div class="dnc-cari-bungkus">
                 <svg class="dnc-ikon dnc-ikon-sm dnc-cari-ikon"><use href="#icon-search"></use></svg>
-                <input type="search" id="m7-cari" class="dnc-input" placeholder="Cari nama, email, atau instansi...">
+                <input type="search" id="m7-cari" class="dnc-input" placeholder="Cari nama, email, instansi, atau kode ref...">
               </div>
               <select id="m7-filter-role" class="dnc-select dnc-filter-select">
                 <option value="">Semua Role</option>
@@ -775,7 +873,7 @@
                     <th>Role</th>
                     <th>Formasi &amp; Instansi</th>
                     <th>Total XP</th>
-                    <th>Status</th>
+                    <th>Status &amp; Pembayaran</th>
                     <th>Aksi</th>
                   </tr>
                 </thead>
@@ -828,16 +926,63 @@
               <div class="dnc-kartu">
                 <div class="dnc-kartu-kepala">
                   <div>
-                    <h2 class="dnc-kartu-judul">Sinkronisasi Cuaca BMKG (Keep-Alive DB)</h2>
-                    <p class="dnc-kartu-sub">Tarik prakiraan hari ini &amp; esok dari API Publik BMKG ke tabel <code>prakiraan_cuaca</code>.</p>
+                    <h2 class="dnc-kartu-judul">Sinkronisasi Cuaca BMKG (Wilayah &amp; Auto-Sync)</h2>
+                    <p class="dnc-kartu-sub">Pilih wilayah administrasi Indonesia untuk prakiraan default halaman login &amp; atur jadwal penarikan otomatis dari API Publik BMKG.</p>
                   </div>
                 </div>
-                <div class="dnc-grup-form">
-                  <label for="set-bmkg-adm4" class="dnc-label dnc-label-wajib">Kode Wilayah ADM4 BMKG</label>
-                  <input type="text" id="set-bmkg-adm4" class="dnc-input" placeholder="Contoh: 34.71.01.1001">
-                  <span class="dnc-bantuan-input">Format kode kelurahan/desa resmi BMKG (misal 31.71.03.1001 Kemayoran atau 34.71.01.1001 Yogyakarta).</span>
+                <div class="dnc-wilayah-picker">
+                  <div class="dnc-wilayah-grid">
+                    <div class="dnc-grup-form" style="margin-bottom:0;">
+                      <label for="set-bmkg-provinsi" class="dnc-label">Provinsi</label>
+                      <select id="set-bmkg-provinsi" class="dnc-select">
+                        <option value="">Memuat daftar provinsi...</option>
+                      </select>
+                    </div>
+                    <div class="dnc-grup-form" style="margin-bottom:0;">
+                      <label for="set-bmkg-kabkota" class="dnc-label">Kabupaten / Kota</label>
+                      <select id="set-bmkg-kabkota" class="dnc-select" disabled>
+                        <option value="">Pilih provinsi dahulu...</option>
+                      </select>
+                    </div>
+                    <div class="dnc-grup-form" style="margin-bottom:0;">
+                      <label for="set-bmkg-kecamatan" class="dnc-label">Kecamatan</label>
+                      <select id="set-bmkg-kecamatan" class="dnc-select" disabled>
+                        <option value="">Pilih kab/kota dahulu...</option>
+                      </select>
+                    </div>
+                    <div class="dnc-grup-form" style="margin-bottom:0;">
+                      <label for="set-bmkg-desa" class="dnc-label">Kelurahan / Desa</label>
+                      <select id="set-bmkg-desa" class="dnc-select" disabled>
+                        <option value="">Pilih kecamatan dahulu...</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="dnc-grup-form" style="margin-bottom:0;">
+                    <label for="set-bmkg-adm4" class="dnc-label dnc-label-wajib">Kode Wilayah ADM4 BMKG (Terisi Otomatis)</label>
+                    <input type="text" id="set-bmkg-adm4" class="dnc-input" placeholder="Contoh: 34.71.01.1001">
+                    <span class="dnc-bantuan-input">Otomatis terisi saat memilih wilayah di atas, atau tetap dapat diisi manual kode ADM4 resmi BMKG.</span>
+                  </div>
+
+                  <div class="dnc-auto-sync-bar">
+                    <div class="dnc-auto-sync-opsi">
+                      <label class="dnc-cek-label" for="set-bmkg-auto-aktif">
+                        <input type="checkbox" id="set-bmkg-auto-aktif">
+                        <span>Tarik Otomatis Berkala</span>
+                      </label>
+                      <select id="set-bmkg-auto-interval" class="dnc-select" style="width:auto;min-width:170px;">
+                        <option value="30">Setiap 30 Menit</option>
+                        <option value="60">Setiap 1 Jam</option>
+                        <option value="180">Setiap 3 Jam</option>
+                        <option value="360">Setiap 6 Jam</option>
+                        <option value="720">Setiap 12 Jam</option>
+                        <option value="1440">Setiap 24 Jam (Harian)</option>
+                      </select>
+                    </div>
+                    <button type="button" id="btn-m7-simpan-auto-bmkg" class="dnc-btn dnc-btn-primer dnc-btn-kecil">Simpan Jadwal</button>
+                  </div>
                 </div>
-                <div class="dnc-grup-form">
+
+                <div class="dnc-grup-form" style="margin-top:12px;">
                   <label class="dnc-label">Status Sinkronisasi Terakhir</label>
                   <div id="m7-bmkg-status" class="dnc-badge dnc-badge-netral" style="width:fit-content;">Belum ada data</div>
                 </div>
@@ -912,6 +1057,6 @@
   <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
   <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
 
-  <script type="module" src="./app.js?v=2"></script>
+  <script type="module" src="./app.js?v=3"></script>
 </body>
 </html>

@@ -1321,6 +1321,219 @@ a { color: var(--primary); text-decoration: none; }
   }
 }
 
+/* ===== FITUR QRIS PENDAFTARAN & PENGATURAN ADMIN (M7) ===== */
+.dnc-qris-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: var(--shadow-sm);
+}
+.dnc-qris-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dnc-qris-head h3 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.dnc-qris-img-wrap {
+  background: var(--bg);
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  text-align: center;
+}
+.dnc-qris-img-wrap img {
+  max-width: 240px;
+  max-height: 260px;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  background: #FFFFFF;
+  padding: 6px;
+  border: 1px solid var(--border);
+}
+.dnc-qris-preview-kosong {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 12px;
+}
+.dnc-qris-meta {
+  background: var(--primary-soft);
+  border: 1px solid #C7D2FE;
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.dnc-qris-meta-baris {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dnc-qris-nominal {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--primary);
+}
+.dnc-qris-kode {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  font-size: 12.5px;
+  background: var(--surface);
+  color: var(--text-main);
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+.dnc-qris-instruksi {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  white-space: pre-line;
+}
+.dnc-qris-aksi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dnc-qris-aksi .dnc-btn {
+  flex: 1 1 150px;
+}
+.dnc-qris-admin-grid {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.dnc-m7-aksi-grup {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ===== PEMILIH WILAYAH BMKG & AUTO-SYNC ===== */
+.dnc-wilayah-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dnc-wilayah-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.dnc-wilayah-ringkas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+.dnc-wilayah-ringkas .dnc-field-grup {
+  flex: 1 1 180px;
+  margin-bottom: 0;
+}
+.dnc-auto-sync-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin-top: 4px;
+}
+.dnc-auto-sync-opsi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.dnc-cek-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text-main);
+  cursor: pointer;
+  min-height: 36px;
+}
+.dnc-cek-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+/* ===== KARTU CUACA MANDIRI PESERTA (DASHBOARD M1) ===== */
+.dnc-cuaca-dashboard-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dnc-cuaca-dash-kepala {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.dnc-cuaca-dash-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.dnc-cuaca-dash-item {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dnc-cuaca-dash-hari {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--primary);
+}
+.dnc-cuaca-dash-kondisi {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.dnc-cuaca-dash-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 /* ===== RESPONSIF TABLET (768px - 1023px) ===== */
 @media (max-width: 1023px) and (min-width: 768px) {
   :root { --sidebar-w: 212px; }
@@ -1328,6 +1541,8 @@ a { color: var(--primary); text-decoration: none; }
   .dnc-grid-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dnc-grid-2 { grid-template-columns: 1fr; }
   .dnc-cat-layout { grid-template-columns: 1fr; }
+  .dnc-qris-admin-grid { grid-template-columns: 1fr; }
+  .dnc-cuaca-dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dnc-konten-dalam { padding: 20px; }
 }
 /* ===== AKHIR BLOK: DNC_STYLE ===== */
@@ -1541,5 +1756,16 @@ a { color: var(--primary); text-decoration: none; }
   }
   .dnc-modal-aksi .dnc-btn { flex: 1; }
   .dnc-toast-wadah { left: 12px; right: 12px; top: 64px; max-width: none; }
+
+  /* QRIS, Aksi Tabel M7 & Pemilih Wilayah BMKG di HP */
+  .dnc-qris-admin-grid { grid-template-columns: 1fr; }
+  .dnc-qris-aksi .dnc-btn { width: 100%; min-height: 44px; }
+  .dnc-wilayah-grid { grid-template-columns: 1fr; }
+  .dnc-wilayah-ringkas { flex-direction: column; align-items: stretch; }
+  .dnc-wilayah-ringkas .dnc-btn { width: 100%; min-height: 44px; }
+  .dnc-auto-sync-bar { flex-direction: column; align-items: stretch; }
+  .dnc-auto-sync-bar .dnc-btn { width: 100%; min-height: 44px; }
+  .dnc-cuaca-dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dnc-m7-aksi-grup .dnc-btn-kecil { min-height: 44px; }
 }
 /* ===== AKHIR BLOK: DNC_RESPONSIF_HP ===== */
