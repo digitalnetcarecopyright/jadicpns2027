@@ -1,0 +1,919 @@
+<!-- DigitalNetCare@copyright -->
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#4F46E5">
+  <meta name="description" content="Sistem Tryout CAT CPNS - Platform Simulasi SKD TWK, TIU, dan TKP DigitalNetCare">
+  <title>Sistem Tryout CAT CPNS</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+  <!-- ===== BLOK: DNC_SVG_ICONS ===== -->
+  <svg class="dnc-disembunyikan" aria-hidden="true">
+    <defs>
+      <symbol id="icon-eye" viewBox="0 0 24 24">
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path>
+        <circle cx="12" cy="12" r="3"></circle>
+      </symbol>
+      <symbol id="icon-eye-off" viewBox="0 0 24 24">
+        <path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.5 0-10-7-10-7a21.8 21.8 0 0 1 5.06-5.94"></path>
+        <path d="M9.9 4.24A10.9 10.9 0 0 1 12 4c6.5 0 10 8 10 8a21.8 21.8 0 0 1-2.16 3.19"></path>
+        <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path>
+        <line x1="2" y1="2" x2="22" y2="22"></line>
+      </symbol>
+      <symbol id="icon-dashboard" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="9" rx="1"></rect>
+        <rect x="14" y="3" width="7" height="5" rx="1"></rect>
+        <rect x="14" y="12" width="7" height="9" rx="1"></rect>
+        <rect x="3" y="16" width="7" height="5" rx="1"></rect>
+      </symbol>
+      <symbol id="icon-book" viewBox="0 0 24 24">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+      </symbol>
+      <symbol id="icon-package" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+        <line x1="16" y1="2" x2="16" y2="6"></line>
+        <line x1="8" y1="2" x2="8" y2="6"></line>
+        <line x1="3" y1="10" x2="21" y2="10"></line>
+      </symbol>
+      <symbol id="icon-cat" viewBox="0 0 24 24">
+        <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+        <line x1="8" y1="21" x2="16" y2="21"></line>
+        <line x1="12" y1="17" x2="12" y2="21"></line>
+      </symbol>
+      <symbol id="icon-monitor" viewBox="0 0 24 24">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+      </symbol>
+      <symbol id="icon-award" viewBox="0 0 24 24">
+        <circle cx="12" cy="8" r="6"></circle>
+        <path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11"></path>
+      </symbol>
+      <symbol id="icon-settings" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </symbol>
+      <symbol id="icon-logout" viewBox="0 0 24 24">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+        <polyline points="16 17 21 12 16 7"></polyline>
+        <line x1="21" y1="12" x2="9" y2="12"></line>
+      </symbol>
+      <symbol id="icon-search" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="8"></circle>
+        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+      </symbol>
+      <symbol id="icon-plus" viewBox="0 0 24 24">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </symbol>
+      <symbol id="icon-upload" viewBox="0 0 24 24">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="17 8 12 3 7 8"></polyline>
+        <line x1="12" y1="3" x2="12" y2="15"></line>
+      </symbol>
+      <symbol id="icon-download" viewBox="0 0 24 24">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="7 10 12 15 17 10"></polyline>
+        <line x1="12" y1="15" x2="12" y2="3"></line>
+      </symbol>
+      <symbol id="icon-refresh" viewBox="0 0 24 24">
+        <polyline points="23 4 23 10 17 10"></polyline>
+        <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+      </symbol>
+      <symbol id="icon-cloud" viewBox="0 0 24 24">
+        <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path>
+      </symbol>
+      <symbol id="icon-check" viewBox="0 0 24 24">
+        <polyline points="20 6 9 17 4 12"></polyline>
+      </symbol>
+      <symbol id="icon-x" viewBox="0 0 24 24">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </symbol>
+      <symbol id="icon-more" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1.5"></circle>
+        <circle cx="12" cy="12" r="1.5"></circle>
+        <circle cx="19" cy="12" r="1.5"></circle>
+      </symbol>
+      <symbol id="icon-printer" viewBox="0 0 24 24">
+        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+        <rect x="6" y="14" width="12" height="8"></rect>
+      </symbol>
+    </defs>
+  </svg>
+  <!-- ===== AKHIR BLOK: DNC_SVG_ICONS ===== -->
+
+  <!-- ===== BLOK: DNC_LOGIN ===== -->
+  <main id="dnc-halaman-login" class="dnc-halaman-login">
+    <section class="dnc-login-panel-kiri">
+      <div class="dnc-merek-login">
+        <div class="dnc-logo-kotak">CAT</div>
+        <div>
+          <div class="dnc-merek-judul" id="dnc-login-nama-lembaga">Sistem Tryout CAT CPNS</div>
+          <div class="dnc-merek-sub">Simulasi Seleksi Kompetensi Dasar (SKD)</div>
+        </div>
+      </div>
+
+      <div class="dnc-login-hero">
+        <h1>Persiapan Terukur Menuju Kelulusan SKD CPNS</h1>
+        <p>Simulasi CAT berstandar 110 soal TWK, TIU, dan TKP dengan penilaian ambang batas otomatis, pembahasan materi, dan pemeringkatan nasional.</p>
+        <ul class="dnc-login-poin-list">
+          <li>
+            <span class="dnc-login-poin-ikon"><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg></span>
+            <span>Penilaian TWK/TIU (5/0) &amp; TKP (1–5) otomatis di sisi server</span>
+          </li>
+          <li>
+            <span class="dnc-login-poin-ikon"><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg></span>
+            <span>Autosave jawaban &amp; timer hitung mundur tersinkronisasi</span>
+          </li>
+          <li>
+            <span class="dnc-login-poin-ikon"><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg></span>
+            <span>Pembahasan lengkap, peringkat nasional &amp; transkrip nilai</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="dnc-widget-cuaca" aria-live="polite">
+        <div class="dnc-cuaca-kepala">
+          <div class="dnc-cuaca-judul">
+            <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-cloud"></use></svg>
+            <span>Info Cuaca BMKG</span>
+          </div>
+          <span class="dnc-cuaca-wilayah" id="dnc-cuaca-wilayah">Memuat wilayah...</span>
+        </div>
+        <div id="dnc-widget-cuaca-isi" class="dnc-cuaca-grid">
+          <div class="dnc-cuaca-kartu">
+            <div class="dnc-cuaca-hari">Hari Ini</div>
+            <div class="dnc-cuaca-kondisi">Memuat...</div>
+          </div>
+          <div class="dnc-cuaca-kartu">
+            <div class="dnc-cuaca-hari">Besok</div>
+            <div class="dnc-cuaca-kondisi">Memuat...</div>
+          </div>
+        </div>
+        <div class="dnc-cuaca-kaki">
+          <span>Sumber: Data Publik BMKG</span>
+          <span id="dnc-cuaca-sinkron">-</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="dnc-login-panel-kanan">
+      <div class="dnc-login-wadah">
+        <div id="dnc-preview-login-slot"></div>
+
+        <div class="dnc-tab-auth" role="tablist">
+          <button type="button" id="btn-tab-masuk" class="dnc-tab-auth-btn aktif" role="tab" aria-selected="true">Masuk Akun</button>
+          <button type="button" id="btn-tab-daftar" class="dnc-tab-auth-btn" role="tab" aria-selected="false">Daftar Peserta</button>
+        </div>
+
+        <!-- Form Masuk -->
+        <form id="form-login" novalidate>
+          <div class="dnc-login-tajuk">
+            <h2>Masuk ke Portal CAT</h2>
+            <p>Gunakan akun Admin, Panitia, atau Peserta yang terdaftar.</p>
+          </div>
+
+          <div class="dnc-grup-form">
+            <label for="login-peran" class="dnc-label dnc-label-wajib">Masuk Sebagai</label>
+            <select id="login-peran" class="dnc-select" required>
+              <option value="peserta">Peserta Tryout</option>
+              <option value="panitia">Panitia Ujian</option>
+              <option value="admin">Admin Sistem</option>
+            </select>
+          </div>
+
+          <div class="dnc-grup-form">
+            <label for="login-email" class="dnc-label dnc-label-wajib">Email</label>
+            <input type="email" id="login-email" class="dnc-input" placeholder="nama@email.com" autocomplete="email" required>
+          </div>
+
+          <div class="dnc-grup-form">
+            <label for="login-password" class="dnc-label dnc-label-wajib">Kata Sandi</label>
+            <div class="dnc-input-sandi-bungkus">
+              <input type="password" id="login-password" class="dnc-input" placeholder="Masukkan kata sandi" autocomplete="current-password" required>
+              <button type="button" id="btn-eye-login" class="dnc-btn-intip-sandi" aria-label="Tampilkan atau sembunyikan kata sandi">
+                <svg class="dnc-ikon"><use href="#icon-eye"></use></svg>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-submit-login" class="dnc-btn dnc-btn-primer dnc-btn-penuh">Masuk</button>
+        </form>
+
+        <!-- Form Daftar Peserta Mandiri -->
+        <form id="form-daftar" class="dnc-disembunyikan" novalidate>
+          <div class="dnc-login-tajuk">
+            <h2>Registrasi Peserta Baru</h2>
+            <p>Buat akun peserta untuk mengikuti paket Tryout CAT CPNS aktif.</p>
+          </div>
+
+          <div class="dnc-grup-form">
+            <label for="daftar-nama" class="dnc-label dnc-label-wajib">Nama Lengkap</label>
+            <input type="text" id="daftar-nama" class="dnc-input" placeholder="Sesuai identitas peserta" required>
+          </div>
+
+          <div class="dnc-form-grid-2">
+            <div class="dnc-grup-form">
+              <label for="daftar-email" class="dnc-label dnc-label-wajib">Email</label>
+              <input type="email" id="daftar-email" class="dnc-input" placeholder="peserta@email.com" required>
+            </div>
+            <div class="dnc-grup-form">
+              <label for="daftar-hp" class="dnc-label">Nomor HP / WhatsApp</label>
+              <input type="tel" id="daftar-hp" class="dnc-input" placeholder="08xxxxxxxxxx">
+            </div>
+          </div>
+
+          <div class="dnc-grup-form">
+            <label for="daftar-password" class="dnc-label dnc-label-wajib">Kata Sandi</label>
+            <div class="dnc-input-sandi-bungkus">
+              <input type="password" id="daftar-password" class="dnc-input" placeholder="Minimal 6 karakter" minlength="6" required>
+              <button type="button" id="btn-eye-daftar" class="dnc-btn-intip-sandi" aria-label="Tampilkan atau sembunyikan kata sandi">
+                <svg class="dnc-ikon"><use href="#icon-eye"></use></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="dnc-form-grid-2">
+            <div class="dnc-grup-form">
+              <label for="daftar-instansi" class="dnc-label">Instansi Tujuan</label>
+              <input type="text" id="daftar-instansi" class="dnc-input" placeholder="Contoh: Kementerian Keuangan">
+            </div>
+            <div class="dnc-grup-form">
+              <label for="daftar-formasi" class="dnc-label dnc-label-wajib">Jenis Formasi</label>
+              <select id="daftar-formasi" class="dnc-select" required>
+                <option value="Umum">Umum</option>
+                <option value="Cumlaude">Cumlaude</option>
+                <option value="Disabilitas">Disabilitas</option>
+                <option value="Putra-Putri Papua">Putra-Putri Papua</option>
+                <option value="Diaspora">Diaspora</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="submit" id="btn-submit-daftar" class="dnc-btn dnc-btn-primer dnc-btn-penuh">Daftar &amp; Masuk</button>
+        </form>
+      </div>
+
+      <footer class="dnc-footer">DigitalNetCare@copyright</footer>
+    </section>
+  </main>
+  <!-- ===== AKHIR BLOK: DNC_LOGIN ===== -->
+
+  <!-- ===== BLOK: DNC_APP_SHELL ===== -->
+  <div id="dnc-aplikasi" class="dnc-aplikasi dnc-disembunyikan">
+    <!-- Sidebar Desktop -->
+    <aside class="dnc-sidebar" aria-label="Navigasi Utama">
+      <div class="dnc-sidebar-kepala">
+        <div class="dnc-logo-kotak">CAT</div>
+        <div class="dnc-profil-teks">
+          <div class="dnc-merek-judul" id="dnc-sidebar-nama-lembaga">CAT CPNS</div>
+          <div class="dnc-merek-sub">Simulasi SKD Digital</div>
+        </div>
+      </div>
+
+      <nav id="dnc-sidebar-nav" class="dnc-sidebar-nav"></nav>
+
+      <div class="dnc-sidebar-kaki">
+        <div class="dnc-profil-ringkas">
+          <div class="dnc-avatar" id="dnc-avatar-inisial">US</div>
+          <div class="dnc-profil-teks">
+            <div class="dnc-profil-nama" id="dnc-sidebar-nama-user">Pengguna</div>
+            <div class="dnc-profil-role" id="dnc-sidebar-role-user">Role</div>
+          </div>
+        </div>
+        <button type="button" id="btn-keluar-desktop" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil dnc-btn-penuh">
+          <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-logout"></use></svg>
+          <span>Keluar</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Area Konten Utama -->
+    <div class="dnc-area-konten">
+      <!-- Sticky Top Header HP -->
+      <header class="dnc-bilah-atas-hp">
+        <div class="dnc-bilah-hp-kiri">
+          <div class="dnc-logo-kotak" style="width:32px;height:32px;font-size:12px;border-radius:8px;">CAT</div>
+          <span class="dnc-bilah-hp-nama" id="dnc-hp-nama-lembaga">CAT CPNS</span>
+        </div>
+        <div class="dnc-bilah-hp-kanan">
+          <span class="dnc-bilah-hp-user" id="dnc-hp-nama-user">Pengguna</span>
+          <button type="button" id="btn-keluar-hp" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" aria-label="Keluar">
+            <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-logout"></use></svg>
+            <span>Keluar</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="dnc-konten-dalam">
+        <div id="dnc-preview-app-slot"></div>
+
+        <!-- DNC-M1: Dashboard -->
+        <section id="sec-dnc-m1" class="dnc-seksi">
+          <div class="dnc-kepala-halaman">
+            <div>
+              <h1 class="dnc-judul-halaman">Dashboard</h1>
+              <p class="dnc-subjudul-halaman" id="dnc-m1-subjudul">Ringkasan operasional dan progres simulasi SKD CPNS.</p>
+            </div>
+            <div class="dnc-aksi-halaman">
+              <button type="button" id="btn-m1-muat-ulang" class="dnc-btn dnc-btn-sekunder">
+                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-refresh"></use></svg>
+                <span>Muat Ulang</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="dnc-m1-gamifikasi" class="dnc-disembunyikan"></div>
+          <div id="dnc-m1-kpi" class="dnc-grid-kpi"></div>
+
+          <div class="dnc-grid-2">
+            <div class="dnc-kartu">
+              <div class="dnc-kartu-kepala">
+                <div>
+                  <h2 class="dnc-kartu-judul" id="dnc-m1-grafik1-judul">Analitik Kelulusan</h2>
+                  <p class="dnc-kartu-sub" id="dnc-m1-grafik1-sub">Distribusi status ambang batas SKD</p>
+                </div>
+              </div>
+              <div class="dnc-wadah-grafik"><canvas id="chart-dnc-m1-1"></canvas></div>
+            </div>
+
+            <div class="dnc-kartu">
+              <div class="dnc-kartu-kepala">
+                <div>
+                  <h2 class="dnc-kartu-judul" id="dnc-m1-grafik2-judul">Rata-Rata Skor Subtes</h2>
+                  <p class="dnc-kartu-sub" id="dnc-m1-grafik2-sub">Perbandingan capaian TWK, TIU, dan TKP</p>
+                </div>
+              </div>
+              <div class="dnc-wadah-grafik"><canvas id="chart-dnc-m1-2"></canvas></div>
+            </div>
+          </div>
+
+          <div class="dnc-kartu">
+            <div class="dnc-kartu-kepala">
+              <div>
+                <h2 class="dnc-kartu-judul" id="dnc-m1-tabel-judul">Ringkasan Aktivitas &amp; Peringatan</h2>
+                <p class="dnc-kartu-sub" id="dnc-m1-tabel-sub">Informasi paket aktif dan status sesi terkini</p>
+              </div>
+            </div>
+            <div id="dnc-m1-peringatan-slot"></div>
+            <div class="dnc-pembungkus-tabel">
+              <table class="dnc-tabel">
+                <thead id="dnc-m1-thead"></thead>
+                <tbody id="dnc-m1-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- DNC-M2: Bank Soal SKD -->
+        <section id="sec-dnc-m2" class="dnc-seksi dnc-disembunyikan">
+          <div class="dnc-kepala-halaman">
+            <div>
+              <h1 class="dnc-judul-halaman">Bank Soal SKD</h1>
+              <p class="dnc-subjudul-halaman">Kelola pustaka soal TWK, TIU, dan TKP lengkap dengan bobot nilai dan pembahasan.</p>
+            </div>
+            <div class="dnc-aksi-halaman">
+              <button type="button" id="btn-m2-impor" class="dnc-btn dnc-btn-sekunder">
+                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-upload"></use></svg>
+                <span>Impor Pintar</span>
+              </button>
+              <button type="button" id="btn-m2-tambah" class="dnc-btn dnc-btn-primer">
+                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-plus"></use></svg>
+                <span>Tambah Soal</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="dnc-toolbar">
+            <div class="dnc-cari-bungkus">
+              <svg class="dnc-ikon dnc-ikon-sm dnc-cari-ikon"><use href="#icon-search"></use></svg>
+              <input type="search" id="m2-cari" class="dnc-input" placeholder="Cari kode soal, topik, atau isi pertanyaan...">
+            </div>
+            <select id="m2-filter-subtes" class="dnc-select dnc-filter-select">
+              <option value="">Semua Subtes</option>
+              <option value="TWK">TWK</option>
+              <option value="TIU">TIU</option>
+              <option value="TKP">TKP</option>
+            </select>
+            <select id="m2-filter-kesulitan" class="dnc-select dnc-filter-select">
+              <option value="">Semua Kesulitan</option>
+              <option value="Mudah">Mudah</option>
+              <option value="Sedang">Sedang</option>
+              <option value="Sulit">Sulit</option>
+            </select>
+            <select id="m2-filter-status" class="dnc-select dnc-filter-select">
+              <option value="aktif">Aktif</option>
+              <option value="arsip">Arsip</option>
+              <option value="">Semua Status</option>
+            </select>
+          </div>
+
+          <div class="dnc-pembungkus-tabel">
+            <table class="dnc-tabel">
+              <thead>
+                <tr>
+                  <th>Kode</th>
+                  <th>Subtes</th>
+                  <th>Topik Materi</th>
+                  <th>Pertanyaan</th>
+                  <th>Kesulitan</th>
+                  <th>Kunci / Bobot</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="m2-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- DNC-M3: Paket & Jadwal Tryout -->
+        <section id="sec-dnc-m3" class="dnc-seksi dnc-disembunyikan">
+          <div class="dnc-kepala-halaman">
+            <div>
+              <h1 class="dnc-judul-halaman">Paket &amp; Jadwal Tryout</h1>
+              <p class="dnc-subjudul-halaman">Atur paket simulasi SKD, nilai ambang batas, jadwal aktif, token akses, dan pemetaan soal.</p>
+            </div>
+            <div class="dnc-aksi-halaman">
+              <button type="button" id="btn-m3-tambah" class="dnc-btn dnc-btn-primer">
+                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-plus"></use></svg>
+                <span>Tambah Paket</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="dnc-toolbar">
+            <div class="dnc-cari-bungkus">
+              <svg class="dnc-ikon dnc-ikon-sm dnc-cari-ikon"><use href="#icon-search"></use></svg>
+              <input type="search" id="m3-cari" class="dnc-input" placeholder="Cari kode atau nama paket tryout...">
+            </div>
+            <select id="m3-filter-jenis" class="dnc-select dnc-filter-select">
+              <option value="">Semua Jenis Paket</option>
+              <option value="SKD Full">SKD Full</option>
+              <option value="Mini Tryout">Mini Tryout</option>
+              <option value="Latihan Subtes">Latihan Subtes</option>
+            </select>
+            <select id="m3-filter-status" class="dnc-select dnc-filter-select">
+              <option value="">Semua Status</option>
+              <option value="Draf">Draf</option>
+              <option value="Aktif">Aktif</option>
+              <option value="Ditutup">Ditutup</option>
+            </select>
+          </div>
+
+          <div class="dnc-pembungkus-tabel">
+            <table class="dnc-tabel">
+              <thead>
+                <tr>
+                  <th>Kode &amp; Nama Paket</th>
+                  <th>Jenis</th>
+                  <th>Durasi &amp; PG</th>
+                  <th>Jadwal Pelaksanaan</th>
+                  <th>Jumlah Soal</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="m3-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- DNC-M4: Ruang Ujian CAT -->
+        <section id="sec-dnc-m4" class="dnc-seksi dnc-disembunyikan">
+          <div id="m4-tampilan-daftar">
+            <div class="dnc-kepala-halaman">
+              <div>
+                <h1 class="dnc-judul-halaman">Ruang Ujian CAT</h1>
+                <p class="dnc-subjudul-halaman">Pilih paket tryout aktif untuk memulai atau melanjutkan simulasi CAT CPNS.</p>
+              </div>
+              <div class="dnc-aksi-halaman">
+                <button type="button" id="btn-m4-muat-ulang" class="dnc-btn dnc-btn-sekunder">
+                  <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-refresh"></use></svg>
+                  <span>Segarkan Paket</span>
+                </button>
+              </div>
+            </div>
+            <div id="m4-daftar-paket" class="dnc-cat-paket-grid"></div>
+          </div>
+
+          <div id="m4-tampilan-ujian" class="dnc-disembunyikan">
+            <div class="dnc-cat-bar-atas">
+              <div>
+                <div class="dnc-kartu-judul" id="m4-ujian-nama-paket">Simulasi SKD</div>
+                <div class="dnc-kartu-sub" id="m4-ujian-info-status">Autosave aktif</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span class="dnc-badge dnc-badge-netral" id="m4-ujian-progres">0 / 0 Terjawab</span>
+                <div class="dnc-cat-timer" id="m4-ujian-timer">00:00:00</div>
+                <button type="button" id="btn-m4-selesai" class="dnc-btn dnc-btn-bahaya dnc-btn-kecil">Selesai Ujian</button>
+              </div>
+            </div>
+
+            <div class="dnc-cat-layout">
+              <div class="dnc-cat-soal-kartu">
+                <div class="dnc-kartu-kepala">
+                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span class="dnc-badge dnc-badge-primer" id="m4-soal-nomor-label">Soal No. 1</span>
+                    <span class="dnc-badge dnc-badge-netral" id="m4-soal-subtes-label">TWK</span>
+                    <span class="dnc-kartu-sub" id="m4-soal-topik-label">Topik</span>
+                  </div>
+                  <button type="button" id="btn-m4-ragu" class="dnc-btn dnc-btn-peringatan dnc-btn-kecil">Tandai Ragu-ragu</button>
+                </div>
+
+                <div id="m4-soal-gambar-slot"></div>
+                <div id="m4-soal-pertanyaan" class="dnc-cat-soal-teks"></div>
+                <div id="m4-soal-opsi" class="dnc-cat-opsi-list"></div>
+
+                <div class="dnc-cat-aksi-bar">
+                  <button type="button" id="btn-m4-sebelumnya" class="dnc-btn dnc-btn-sekunder">Sebelumnya</button>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" id="btn-m4-lewati" class="dnc-btn dnc-btn-sekunder">Lewati Soal</button>
+                    <button type="button" id="btn-m4-simpan-lanjut" class="dnc-btn dnc-btn-primer">Simpan &amp; Lanjutkan</button>
+                  </div>
+                </div>
+              </div>
+
+              <aside class="dnc-cat-nav-kartu">
+                <div class="dnc-kartu-judul">Navigasi Nomor Soal</div>
+                <div class="dnc-cat-legenda" style="margin-top:8px;">
+                  <span><i class="dnc-dot dnc-dot-hijau"></i> Dijawab</span>
+                  <span><i class="dnc-dot dnc-dot-kuning"></i> Ragu-ragu</span>
+                  <span><i class="dnc-dot"></i> Belum</span>
+                </div>
+                <div id="m4-nav-nomor" class="dnc-cat-nav-grid"></div>
+                <div class="dnc-bantuan-input" id="m4-catatan-tab">Peringatan pindah tab: 0 kali</div>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        <!-- DNC-M5: Monitoring & Rekap Nilai -->
+        <section id="sec-dnc-m5" class="dnc-seksi dnc-disembunyikan">
+          <div class="dnc-kepala-halaman">
+            <div>
+              <h1 class="dnc-judul-halaman">Monitoring &amp; Rekap Nilai</h1>
+              <p class="dnc-subjudul-halaman">Pantau jalannya sesi CAT peserta secara langsung serta ekspor rekapitulasi nilai SKD.</p>
+            </div>
+            <div class="dnc-aksi-halaman">
+              <button type="button" id="btn-m5-muat-ulang" class="dnc-btn dnc-btn-sekunder">
+                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-refresh"></use></svg>
+                <span>Muat Ulang</span>
+              </button>
+              <button type="button" id="btn-m5-ekspor-csv" class="dnc-btn dnc-btn-aksen">
+                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-download"></use></svg>
+                <span>Ekspor CSV</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="dnc-subtab-bar">
+            <button type="button" id="tab-m5-monitoring" class="dnc-subtab-btn aktif">Monitoring Sesi</button>
+            <button type="button" id="tab-m5-rekap" class="dnc-subtab-btn">Rekapitulasi Nilai</button>
+          </div>
+
+          <div class="dnc-toolbar">
+            <div class="dnc-cari-bungkus">
+              <svg class="dnc-ikon dnc-ikon-sm dnc-cari-ikon"><use href="#icon-search"></use></svg>
+              <input type="search" id="m5-cari" class="dnc-input" placeholder="Cari nama peserta, email, atau instansi...">
+            </div>
+            <select id="m5-filter-paket" class="dnc-select dnc-filter-select">
+              <option value="">Semua Paket</option>
+            </select>
+            <select id="m5-filter-formasi" class="dnc-select dnc-filter-select">
+              <option value="">Semua Formasi</option>
+              <option value="Umum">Umum</option>
+              <option value="Cumlaude">Cumlaude</option>
+              <option value="Disabilitas">Disabilitas</option>
+              <option value="Putra-Putri Papua">Putra-Putri Papua</option>
+              <option value="Diaspora">Diaspora</option>
+            </select>
+            <select id="m5-filter-status" class="dnc-select dnc-filter-select">
+              <option value="">Semua Status Sesi</option>
+              <option value="Berlangsung">Berlangsung</option>
+              <option value="Selesai">Selesai</option>
+              <option value="Waktu Habis">Waktu Habis</option>
+              <option value="Direset">Direset</option>
+            </select>
+          </div>
+
+          <div id="m5-panel-monitoring" class="dnc-pembungkus-tabel">
+            <table class="dnc-tabel">
+              <thead>
+                <tr>
+                  <th>Peserta</th>
+                  <th>Paket Tryout</th>
+                  <th>Status Sesi</th>
+                  <th>Progres</th>
+                  <th>Pelanggaran Tab</th>
+                  <th>Waktu Mulai</th>
+                  <th>Kontrol Panitia</th>
+                </tr>
+              </thead>
+              <tbody id="m5-tbody-monitoring"></tbody>
+            </table>
+          </div>
+
+          <div id="m5-panel-rekap" class="dnc-pembungkus-tabel dnc-disembunyikan">
+            <table class="dnc-tabel">
+              <thead>
+                <tr>
+                  <th>Peserta</th>
+                  <th>Formasi &amp; Instansi</th>
+                  <th>Paket</th>
+                  <th>TWK</th>
+                  <th>TIU</th>
+                  <th>TKP</th>
+                  <th>Total</th>
+                  <th>Status PG</th>
+                </tr>
+              </thead>
+              <tbody id="m5-tbody-rekap"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- DNC-M6: Pembahasan, Peringkat & Sertifikat -->
+        <section id="sec-dnc-m6" class="dnc-seksi dnc-disembunyikan">
+          <div class="dnc-kepala-halaman">
+            <div>
+              <h1 class="dnc-judul-halaman">Pembahasan, Peringkat &amp; Sertifikat</h1>
+              <p class="dnc-subjudul-halaman">Evaluasi capaian subtes, lihat pembahasan soal, papan peringkat SKD, dan transkrip hasil.</p>
+            </div>
+            <div class="dnc-aksi-halaman">
+              <button type="button" id="btn-m6-muat-ulang" class="dnc-btn dnc-btn-sekunder">
+                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-refresh"></use></svg>
+                <span>Muat Ulang</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="dnc-subtab-bar">
+            <button type="button" id="tab-m6-riwayat" class="dnc-subtab-btn aktif">Riwayat &amp; Pembahasan</button>
+            <button type="button" id="tab-m6-peringkat" class="dnc-subtab-btn">Papan Peringkat</button>
+            <button type="button" id="tab-m6-sertifikat" class="dnc-subtab-btn">Sertifikat &amp; Transkrip</button>
+          </div>
+
+          <!-- Panel Riwayat & Pembahasan -->
+          <div id="m6-panel-riwayat">
+            <div class="dnc-pembungkus-tabel">
+              <table class="dnc-tabel">
+                <thead>
+                  <tr>
+                    <th>Paket Tryout</th>
+                    <th>Peserta</th>
+                    <th>Tanggal</th>
+                    <th>TWK / TIU / TKP</th>
+                    <th>Total Skor</th>
+                    <th>Status PG</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="m6-tbody-riwayat"></tbody>
+              </table>
+            </div>
+            <div id="m6-detail-pembahasan" class="dnc-disembunyikan" style="margin-top:18px;"></div>
+          </div>
+
+          <!-- Panel Papan Peringkat -->
+          <div id="m6-panel-peringkat" class="dnc-disembunyikan">
+            <div class="dnc-toolbar">
+              <select id="m6-rank-paket" class="dnc-select dnc-filter-select">
+                <option value="">Akumulasi Skor Terbaik</option>
+              </select>
+              <select id="m6-rank-formasi" class="dnc-select dnc-filter-select">
+                <option value="">Semua Formasi</option>
+                <option value="Umum">Umum</option>
+                <option value="Cumlaude">Cumlaude</option>
+                <option value="Disabilitas">Disabilitas</option>
+                <option value="Putra-Putri Papua">Putra-Putri Papua</option>
+                <option value="Diaspora">Diaspora</option>
+              </select>
+              <div class="dnc-cari-bungkus">
+                <svg class="dnc-ikon dnc-ikon-sm dnc-cari-ikon"><use href="#icon-search"></use></svg>
+                <input type="search" id="m6-rank-instansi" class="dnc-input" placeholder="Filter instansi tujuan atau nama...">
+              </div>
+            </div>
+            <div class="dnc-pembungkus-tabel">
+              <table class="dnc-tabel">
+                <thead>
+                  <tr>
+                    <th>Peringkat</th>
+                    <th>Peserta</th>
+                    <th>Formasi &amp; Instansi</th>
+                    <th>TWK</th>
+                    <th>TIU</th>
+                    <th>TKP</th>
+                    <th>Total</th>
+                    <th>Durasi</th>
+                    <th>Status PG</th>
+                  </tr>
+                </thead>
+                <tbody id="m6-tbody-peringkat"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Panel Sertifikat -->
+          <div id="m6-panel-sertifikat" class="dnc-disembunyikan">
+            <div class="dnc-toolbar">
+              <select id="m6-sertifikat-sesi" class="dnc-select" style="max-width:420px;">
+                <option value="">Pilih riwayat sesi selesai...</option>
+              </select>
+              <button type="button" id="btn-m6-cetak-sertifikat" class="dnc-btn dnc-btn-primer">
+                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-printer"></use></svg>
+                <span>Cetak / Unduh PDF</span>
+              </button>
+            </div>
+            <div id="m6-pratinjau-sertifikat"></div>
+          </div>
+        </section>
+
+        <!-- DNC-M7: Pengguna & Pengaturan Sistem -->
+        <section id="sec-dnc-m7" class="dnc-seksi dnc-disembunyikan">
+          <div class="dnc-kepala-halaman">
+            <div>
+              <h1 class="dnc-judul-halaman">Pengguna &amp; Pengaturan Sistem</h1>
+              <p class="dnc-subjudul-halaman">Kelola akun Admin/Panitia/Peserta, ambang batas default, serta sinkronisasi harian cuaca BMKG.</p>
+            </div>
+            <div class="dnc-aksi-halaman">
+              <button type="button" id="btn-m7-tambah-pengguna" class="dnc-btn dnc-btn-primer">
+                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-plus"></use></svg>
+                <span>Tambah Pengguna</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="dnc-subtab-bar">
+            <button type="button" id="tab-m7-pengguna" class="dnc-subtab-btn aktif">Manajemen Pengguna</button>
+            <button type="button" id="tab-m7-sistem" class="dnc-subtab-btn">Pengaturan Sistem &amp; BMKG</button>
+          </div>
+
+          <!-- Subtab Pengguna -->
+          <div id="m7-panel-pengguna">
+            <div class="dnc-toolbar">
+              <div class="dnc-cari-bungkus">
+                <svg class="dnc-ikon dnc-ikon-sm dnc-cari-ikon"><use href="#icon-search"></use></svg>
+                <input type="search" id="m7-cari" class="dnc-input" placeholder="Cari nama, email, atau instansi...">
+              </div>
+              <select id="m7-filter-role" class="dnc-select dnc-filter-select">
+                <option value="">Semua Role</option>
+                <option value="admin">Admin</option>
+                <option value="panitia">Panitia</option>
+                <option value="peserta">Peserta</option>
+              </select>
+            </div>
+            <div class="dnc-pembungkus-tabel">
+              <table class="dnc-tabel">
+                <thead>
+                  <tr>
+                    <th>Nama Lengkap</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Formasi &amp; Instansi</th>
+                    <th>Total XP</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="m7-tbody-pengguna"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Subtab Pengaturan Sistem & BMKG -->
+          <div id="m7-panel-sistem" class="dnc-disembunyikan">
+            <div class="dnc-grid-2">
+              <form id="form-m7-pengaturan" class="dnc-kartu" novalidate>
+                <div class="dnc-kartu-kepala">
+                  <div>
+                    <h2 class="dnc-kartu-judul">Konfigurasi Penyelenggara &amp; Passing Grade</h2>
+                    <p class="dnc-kartu-sub">Digunakan sebagai nilai standar paket baru dan identitas sertifikat.</p>
+                  </div>
+                </div>
+                <div class="dnc-grup-form">
+                  <label for="set-nama-lembaga" class="dnc-label dnc-label-wajib">Nama Lembaga Penyelenggara</label>
+                  <input type="text" id="set-nama-lembaga" class="dnc-input" required>
+                </div>
+                <div class="dnc-form-grid-3">
+                  <div class="dnc-grup-form">
+                    <label for="set-pg-twk" class="dnc-label dnc-label-wajib">PG TWK Umum</label>
+                    <input type="number" id="set-pg-twk" class="dnc-input" min="0" max="150" required>
+                  </div>
+                  <div class="dnc-grup-form">
+                    <label for="set-pg-tiu" class="dnc-label dnc-label-wajib">PG TIU Umum</label>
+                    <input type="number" id="set-pg-tiu" class="dnc-input" min="0" max="175" required>
+                  </div>
+                  <div class="dnc-grup-form">
+                    <label for="set-pg-tkp" class="dnc-label dnc-label-wajib">PG TKP Umum</label>
+                    <input type="number" id="set-pg-tkp" class="dnc-input" min="0" max="225" required>
+                  </div>
+                </div>
+                <div class="dnc-form-grid-2">
+                  <div class="dnc-grup-form">
+                    <label for="set-pg-cumlaude-tiu" class="dnc-label">PG TIU Cumlaude</label>
+                    <input type="number" id="set-pg-cumlaude-tiu" class="dnc-input" min="0" max="175">
+                  </div>
+                  <div class="dnc-grup-form">
+                    <label for="set-pg-cumlaude-total" class="dnc-label">Total Minimal Cumlaude</label>
+                    <input type="number" id="set-pg-cumlaude-total" class="dnc-input" min="0" max="550">
+                  </div>
+                </div>
+                <button type="submit" id="btn-m7-simpan-set" class="dnc-btn dnc-btn-primer">Simpan Pengaturan</button>
+              </form>
+
+              <div class="dnc-kartu">
+                <div class="dnc-kartu-kepala">
+                  <div>
+                    <h2 class="dnc-kartu-judul">Sinkronisasi Cuaca BMKG (Keep-Alive DB)</h2>
+                    <p class="dnc-kartu-sub">Tarik prakiraan hari ini &amp; esok dari API Publik BMKG ke tabel <code>prakiraan_cuaca</code>.</p>
+                  </div>
+                </div>
+                <div class="dnc-grup-form">
+                  <label for="set-bmkg-adm4" class="dnc-label dnc-label-wajib">Kode Wilayah ADM4 BMKG</label>
+                  <input type="text" id="set-bmkg-adm4" class="dnc-input" placeholder="Contoh: 34.71.01.1001">
+                  <span class="dnc-bantuan-input">Format kode kelurahan/desa resmi BMKG (misal 31.71.03.1001 Kemayoran atau 34.71.01.1001 Yogyakarta).</span>
+                </div>
+                <div class="dnc-grup-form">
+                  <label class="dnc-label">Status Sinkronisasi Terakhir</label>
+                  <div id="m7-bmkg-status" class="dnc-badge dnc-badge-netral" style="width:fit-content;">Belum ada data</div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+                  <button type="button" id="btn-m7-sync-bmkg" class="dnc-btn dnc-btn-aksen">
+                    <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-cloud"></use></svg>
+                    <span>Tarik Data BMKG Sekarang</span>
+                  </button>
+                </div>
+                <div id="m7-bmkg-pratinjau" style="margin-top:14px;"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="dnc-footer">DigitalNetCare@copyright</footer>
+    </div>
+
+    <!-- Bottom Navigation Bar Melayang HP -->
+    <nav id="dnc-tabbar-hp" class="dnc-tabbar-hp" aria-label="Navigasi Mobile"></nav>
+  </div>
+  <!-- ===== AKHIR BLOK: DNC_APP_SHELL ===== -->
+
+  <!-- ===== BLOK: DNC_OVERLAY ===== -->
+  <!-- 1 Modal Dinamis Utama -->
+  <div id="dnc-modal" class="dnc-modal-backdrop dnc-disembunyikan" role="dialog" aria-modal="true" aria-labelledby="dnc-modal-judul">
+    <div id="dnc-modal-kotak" class="dnc-modal-kotak">
+      <div class="dnc-modal-kepala">
+        <h3 id="dnc-modal-judul" class="dnc-modal-judul">Formulir</h3>
+        <button type="button" id="btn-modal-tutup" class="dnc-modal-tutup" aria-label="Tutup">
+          <svg class="dnc-ikon"><use href="#icon-x"></use></svg>
+        </button>
+      </div>
+      <div id="dnc-modal-isi" class="dnc-modal-isi"></div>
+      <div id="dnc-modal-aksi" class="dnc-modal-aksi"></div>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi -->
+  <div id="dnc-konfirmasi" class="dnc-modal-backdrop dnc-disembunyikan" role="alertdialog" aria-modal="true" aria-labelledby="dnc-konfirmasi-judul">
+    <div class="dnc-modal-kotak kecil">
+      <div class="dnc-modal-kepala">
+        <h3 id="dnc-konfirmasi-judul" class="dnc-modal-judul">Konfirmasi</h3>
+        <button type="button" id="btn-konfirmasi-batal-x" class="dnc-modal-tutup" aria-label="Tutup">
+          <svg class="dnc-ikon"><use href="#icon-x"></use></svg>
+        </button>
+      </div>
+      <div id="dnc-konfirmasi-isi" class="dnc-modal-isi"></div>
+      <div class="dnc-modal-aksi">
+        <button type="button" id="btn-konfirmasi-batal" class="dnc-btn dnc-btn-sekunder">Batal</button>
+        <button type="button" id="btn-konfirmasi-ya" class="dnc-btn dnc-btn-bahaya">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Sheet "Lainnya" untuk HP -->
+  <div id="dnc-sheet-lainnya" class="dnc-sheet-backdrop dnc-disembunyikan">
+    <div class="dnc-sheet-kotak">
+      <div class="dnc-sheet-pegangan"></div>
+      <div class="dnc-kartu-kepala" style="margin-bottom:10px;">
+        <span class="dnc-kartu-judul">Menu Lainnya</span>
+        <button type="button" id="btn-sheet-tutup" class="dnc-modal-tutup" aria-label="Tutup">
+          <svg class="dnc-ikon"><use href="#icon-x"></use></svg>
+        </button>
+      </div>
+      <div id="dnc-sheet-daftar" class="dnc-sheet-daftar"></div>
+    </div>
+  </div>
+
+  <!-- Wadah Toast -->
+  <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
+  <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
