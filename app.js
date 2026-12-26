@@ -324,6 +324,9 @@ const stateMemori = {
     pg_cumlaude_tiu: '85',
     pg_cumlaude_total: '311',
     bmkg_kode_adm4: '34.71.01.1001',
+    bmkg_nama_wilayah: 'Tegalrejo, Kota Yogyakarta',
+    bmkg_auto_aktif: 'false',
+    bmkg_auto_interval_menit: '360',
     qris_gambar_data: '',
     qris_nominal: '0',
     qris_instruksi: 'Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran di bawah ini agar akun segera diaktifkan.'
@@ -331,6 +334,10 @@ const stateMemori = {
   pendaftaranPending: null,
   qrisDraftDataUrl: undefined,
   cuaca: [],
+  cuacaPeserta: [],
+  bmkgTimer: null,
+  bmkgAutoSedangJalan: false,
+  bmkgWilayahCache: { provinsi: null, kabkota: {}, kecamatan: {}, desa: {} },
   pengguna: [],
   bankSoal: [],
   paketTryout: [],
@@ -637,7 +644,173 @@ function renderWidgetCuacaLogin() {
   elIsi.innerHTML = kartu('Hari Ini', cariHariIni) + kartu('Besok', cariBesok);
 }
 
-async function sinkronkanCuacaBMKGManual(adm4) {
+const PRESET_WILAYAH_BMKG = [
+  { p: '11', pn: 'Aceh', k: '11.71', kn: 'Kota Banda Aceh', c: '11.71.01', cn: 'Baiturrahman', d: '11.71.01.2001', dn: 'Kampung Baru' },
+  { p: '12', pn: 'Sumatera Utara', k: '12.71', kn: 'Kota Medan', c: '12.71.01', cn: 'Medan Kota', d: '12.71.01.1001', dn: 'Pasar Baru' },
+  { p: '13', pn: 'Sumatera Barat', k: '13.71', kn: 'Kota Padang', c: '13.71.01', cn: 'Padang Selatan', d: '13.71.01.1001', dn: 'Belakang Pondok' },
+  { p: '14', pn: 'Riau', k: '14.71', kn: 'Kota Pekanbaru', c: '14.71.01', cn: 'Sukajadi', d: '14.71.01.1002', dn: 'Jadirejo' },
+  { p: '15', pn: 'Jambi', k: '15.71', kn: 'Kota Jambi', c: '15.71.01', cn: 'Telanaipura', d: '15.71.01.1001', dn: 'Simpang Empat Sipin' },
+  { p: '16', pn: 'Sumatera Selatan', k: '16.71', kn: 'Kota Palembang', c: '16.71.01', cn: 'Ilir Barat II', d: '16.71.01.1001', dn: '35 Ilir' },
+  { p: '17', pn: 'Bengkulu', k: '17.71', kn: 'Kota Bengkulu', c: '17.71.01', cn: 'Selebar', d: '17.71.01.1001', dn: 'Pagar Dewa' },
+  { p: '18', pn: 'Lampung', k: '18.71', kn: 'Kota Bandar Lampung', c: '18.71.01', cn: 'Kedaton', d: '18.71.01.1001', dn: 'Kedaton' },
+  { p: '19', pn: 'Kepulauan Bangka Belitung', k: '19.71', kn: 'Kota Pangkal Pinang', c: '19.71.01', cn: 'Bukit Intan', d: '19.71.01.1001', dn: 'Air Itam' },
+  { p: '21', pn: 'Kepulauan Riau', k: '21.72', kn: 'Kota Tanjung Pinang', c: '21.72.01', cn: 'Tanjung Pinang Barat', d: '21.72.01.1001', dn: 'Tanjung Pinang Barat' },
+  { p: '31', pn: 'DKI Jakarta', k: '31.71', kn: 'Kota Adm. Jakarta Pusat', c: '31.71.01', cn: 'Gambir', d: '31.71.01.1001', dn: 'Gambir' },
+  { p: '32', pn: 'Jawa Barat', k: '32.73', kn: 'Kota Bandung', c: '32.73.01', cn: 'Sukasari', d: '32.73.01.1001', dn: 'Sukarasa' },
+  { p: '33', pn: 'Jawa Tengah', k: '33.74', kn: 'Kota Semarang', c: '33.74.01', cn: 'Semarang Tengah', d: '33.74.01.1001', dn: 'Miroto' },
+  { p: '34', pn: 'DI Yogyakarta', k: '34.71', kn: 'Kota Yogyakarta', c: '34.71.01', cn: 'Tegalrejo', d: '34.71.01.1001', dn: 'Kricak' },
+  { p: '35', pn: 'Jawa Timur', k: '35.78', kn: 'Kota Surabaya', c: '35.78.01', cn: 'Karangpilang', d: '35.78.01.1001', dn: 'Karangpilang' },
+  { p: '36', pn: 'Banten', k: '36.73', kn: 'Kota Serang', c: '36.73.01', cn: 'Serang', d: '36.73.01.1001', dn: 'Serang' },
+  { p: '51', pn: 'Bali', k: '51.71', kn: 'Kota Denpasar', c: '51.71.01', cn: 'Denpasar Selatan', d: '51.71.01.1001', dn: 'Sesetan' },
+  { p: '52', pn: 'Nusa Tenggara Barat', k: '52.71', kn: 'Kota Mataram', c: '52.71.01', cn: 'Ampenan', d: '52.71.01.1001', dn: 'Ampenan Tengah' },
+  { p: '53', pn: 'Nusa Tenggara Timur', k: '53.71', kn: 'Kota Kupang', c: '53.71.01', cn: 'Alak', d: '53.71.01.1001', dn: 'Alak' },
+  { p: '61', pn: 'Kalimantan Barat', k: '61.71', kn: 'Kota Pontianak', c: '61.71.01', cn: 'Pontianak Selatan', d: '61.71.01.1001', dn: 'Benua Melayu Laut' },
+  { p: '62', pn: 'Kalimantan Tengah', k: '62.71', kn: 'Kota Palangka Raya', c: '62.71.01', cn: 'Pahandut', d: '62.71.01.1001', dn: 'Pahandut' },
+  { p: '63', pn: 'Kalimantan Selatan', k: '63.71', kn: 'Kota Banjarmasin', c: '63.71.01', cn: 'Banjarmasin Selatan', d: '63.71.01.1001', dn: 'Kelayan Barat' },
+  { p: '64', pn: 'Kalimantan Timur', k: '64.72', kn: 'Kota Samarinda', c: '64.72.01', cn: 'Palaran', d: '64.72.01.1001', dn: 'Rawa Makmur' },
+  { p: '65', pn: 'Kalimantan Utara', k: '65.71', kn: 'Kota Tarakan', c: '65.71.01', cn: 'Tarakan Barat', d: '65.71.01.1001', dn: 'Karang Anyar' },
+  { p: '71', pn: 'Sulawesi Utara', k: '71.71', kn: 'Kota Manado', c: '71.71.01', cn: 'Bunaken', d: '71.71.01.1001', dn: 'Bailang' },
+  { p: '72', pn: 'Sulawesi Tengah', k: '72.71', kn: 'Kota Palu', c: '72.71.01', cn: 'Palu Timur', d: '72.71.01.1001', dn: 'Besusu Tengah' },
+  { p: '73', pn: 'Sulawesi Selatan', k: '73.71', kn: 'Kota Makassar', c: '73.71.01', cn: 'Mariso', d: '73.71.01.1001', dn: 'Mario' },
+  { p: '74', pn: 'Sulawesi Tenggara', k: '74.71', kn: 'Kota Kendari', c: '74.71.01', cn: 'Mandonga', d: '74.71.01.1001', dn: 'Mandonga' },
+  { p: '75', pn: 'Gorontalo', k: '75.71', kn: 'Kota Gorontalo', c: '75.71.01', cn: 'Kota Barat', d: '75.71.01.1001', dn: 'Buladu' },
+  { p: '76', pn: 'Sulawesi Barat', k: '76.02', kn: 'Kab. Mamuju', c: '76.02.01', cn: 'Mamuju', d: '76.02.01.1001', dn: 'Binanga' },
+  { p: '81', pn: 'Maluku', k: '81.71', kn: 'Kota Ambon', c: '81.71.01', cn: 'Nusaniwe', d: '81.71.01.1001', dn: 'Nusaniwe' },
+  { p: '82', pn: 'Maluku Utara', k: '82.71', kn: 'Kota Ternate', c: '82.71.01', cn: 'Pulau Ternate', d: '82.71.01.1001', dn: 'Jambula' },
+  { p: '91', pn: 'Papua', k: '91.71', kn: 'Kota Jayapura', c: '91.71.01', cn: 'Jayapura Utara', d: '91.71.01.1001', dn: 'Gurabesi' },
+  { p: '92', pn: 'Papua Barat', k: '92.02', kn: 'Kab. Manokwari', c: '92.02.12', cn: 'Manokwari Barat', d: '92.02.12.1001', dn: 'Manokwari Barat' },
+  { p: '93', pn: 'Papua Selatan', k: '93.01', kn: 'Kab. Merauke', c: '93.01.01', cn: 'Merauke', d: '93.01.01.1001', dn: 'Mandala' },
+  { p: '94', pn: 'Papua Tengah', k: '94.01', kn: 'Kab. Nabire', c: '94.01.01', cn: 'Nabire', d: '94.01.01.1001', dn: 'Karang Mulia' },
+  { p: '95', pn: 'Papua Pegunungan', k: '95.01', kn: 'Kab. Jayawijaya', c: '95.01.01', cn: 'Wamena', d: '95.01.01.1001', dn: 'Wamena Kota' },
+  { p: '96', pn: 'Papua Barat Daya', k: '96.71', kn: 'Kota Sorong', c: '96.71.01', cn: 'Sorong', d: '96.71.01.1001', dn: 'Klabala' }
+];
+
+function formatKodeKemendagri(kodeRaw, level) {
+  const s = String(kodeRaw || '').trim();
+  const d = s.replace(/\D/g, '');
+  if (level === 'provinsi') return d.slice(0, 2) || s;
+  if (level === 'kabkota') return d.length >= 4 ? `${d.slice(0, 2)}.${d.slice(2, 4)}` : s;
+  if (level === 'kecamatan') return d.length >= 6 ? `${d.slice(0, 2)}.${d.slice(2, 4)}.${d.slice(4, 6)}` : s;
+  if (level === 'desa') return d.length >= 10 ? `${d.slice(0, 2)}.${d.slice(2, 4)}.${d.slice(4, 6)}.${d.slice(6, 10)}` : s;
+  return s;
+}
+
+async function fetchJsonDenganTimeout(url, timeoutMs = 8000) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function normalisasiDaftarWilayah(items, level) {
+  if (!Array.isArray(items)) return [];
+  return items
+    .map(item => ({
+      kode: formatKodeKemendagri(item.code || item.id || item.kode, level),
+      nama: String(item.name || item.nama || '').trim()
+    }))
+    .filter(x => x.kode && x.nama)
+    .sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+}
+
+async function ambilDaftarWilayahBMKG(level, kodeInduk = '') {
+  const cache = stateMemori.bmkgWilayahCache;
+  const induk = String(kodeInduk || '').trim();
+  if (level === 'provinsi' && Array.isArray(cache.provinsi) && cache.provinsi.length) {
+    return cache.provinsi;
+  }
+  if (level !== 'provinsi' && induk && Array.isArray(cache[level]?.[induk]) && cache[level][induk].length) {
+    return cache[level][induk];
+  }
+
+  const indukAngka = induk.replace(/\D/g, '');
+  let daftar = [];
+
+  // Sumber 1: Wilayah.id (Permendagri 38 Provinsi, kode bertitik identik BMKG ADM4)
+  try {
+    const urlW1 = level === 'provinsi'
+      ? 'https://wilayah.id/api/provinces.json'
+      : level === 'kabkota'
+        ? `https://wilayah.id/api/regencies/${encodeURIComponent(induk)}.json`
+        : level === 'kecamatan'
+          ? `https://wilayah.id/api/districts/${encodeURIComponent(induk)}.json`
+          : `https://wilayah.id/api/villages/${encodeURIComponent(induk)}.json`;
+    const json1 = await fetchJsonDenganTimeout(urlW1, 7000);
+    daftar = normalisasiDaftarWilayah(json1?.data || json1, level);
+  } catch (_) {}
+
+  // Sumber 2 (Fallback CORS GitHub Pages): ibnux/data-indonesia (kode Kemendagri tanpa titik)
+  if (!daftar.length) {
+    try {
+      const urlW2 = level === 'provinsi'
+        ? 'https://ibnux.github.io/data-indonesia/propinsi.json'
+        : level === 'kabkota'
+          ? `https://ibnux.github.io/data-indonesia/kabupaten/${encodeURIComponent(indukAngka)}.json`
+          : level === 'kecamatan'
+            ? `https://ibnux.github.io/data-indonesia/kecamatan/${encodeURIComponent(indukAngka)}.json`
+            : `https://ibnux.github.io/data-indonesia/kelurahan/${encodeURIComponent(indukAngka)}.json`;
+      const json2 = await fetchJsonDenganTimeout(urlW2, 7000);
+      daftar = normalisasiDaftarWilayah(json2, level);
+    } catch (_) {}
+  }
+
+  // Sumber 3 (Fallback lokal preset 38 provinsi agar dropdown tidak pernah kosong saat offline)
+  if (!daftar.length) {
+    if (level === 'provinsi') {
+      daftar = PRESET_WILAYAH_BMKG.map(x => ({ kode: x.p, nama: x.pn })).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+    } else if (level === 'kabkota') {
+      daftar = PRESET_WILAYAH_BMKG.filter(x => x.p === induk).map(x => ({ kode: x.k, nama: x.kn }));
+    } else if (level === 'kecamatan') {
+      daftar = PRESET_WILAYAH_BMKG.filter(x => x.k === induk).map(x => ({ kode: x.c, nama: x.cn }));
+    } else if (level === 'desa') {
+      daftar = PRESET_WILAYAH_BMKG.filter(x => x.c === induk).map(x => ({ kode: x.d, nama: x.dn }));
+    }
+  }
+
+  if (daftar.length) {
+    if (level === 'provinsi') cache.provinsi = daftar;
+    else if (induk) cache[level][induk] = daftar;
+  }
+  return daftar;
+}
+
+function isiOpsiSelectWilayah(el, daftar, placeholder, nilaiTerpilih = '') {
+  if (!el) return;
+  const opsi = [`<option value="">${esc(placeholder)}</option>`]
+    .concat((daftar || []).map(item => `<option value="${esc(item.kode)}">${esc(item.nama)}</option>`));
+  el.innerHTML = opsi.join('');
+  el.disabled = !daftar || !daftar.length;
+  if (nilaiTerpilih && (daftar || []).some(item => item.kode === nilaiTerpilih)) {
+    el.value = nilaiTerpilih;
+  }
+}
+
+async function resolusiAdm4DariKabKota(kabKode) {
+  const kodeKab = formatKodeKemendagri(kabKode, 'kabkota');
+  const daftarKec = await ambilDaftarWilayahBMKG('kecamatan', kodeKab);
+  for (const kec of daftarKec.slice(0, 3)) {
+    const daftarDesa = await ambilDaftarWilayahBMKG('desa', kec.kode);
+    if (daftarDesa.length) {
+      return {
+        adm4: daftarDesa[0].kode,
+        kecNama: kec.nama,
+        desaNama: daftarDesa[0].nama
+      };
+    }
+  }
+  const preset = PRESET_WILAYAH_BMKG.find(x => x.k === kodeKab || x.p === kodeKab.slice(0, 2));
+  if (preset) {
+    return { adm4: preset.d, kecNama: preset.cn, desaNama: preset.dn };
+  }
+  throw new Error('Kode ADM4 BMKG tidak ditemukan untuk kabupaten/kota yang dipilih.');
+}
+
+async function ambilPrakiraanDariApiBMKG(adm4) {
   const kode = String(adm4 || '').trim();
   if (!kode) throw new Error('Kode wilayah ADM4 BMKG wajib diisi.');
 
@@ -645,12 +818,13 @@ async function sinkronkanCuacaBMKGManual(adm4) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Gagal menghubungi API BMKG (HTTP ${res.status}). Periksa kode ADM4.`);
   const json = await res.json();
-  const lokasi = json?.lokasi || {};
-  const namaWilayah = [lokasi.desa || lokasi.kecamatan, lokasi.kotkab].filter(Boolean).join(', ') || kode;
+  const lokasi = json?.lokasi || json?.data?.[0]?.lokasi || {};
+  const namaWilayah = [lokasi.desa || lokasi.kecamatan, lokasi.kotkab || lokasi.provinsi].filter(Boolean).join(', ') || kode;
   const blokCuaca = json?.data?.[0]?.cuaca || [];
   const flat = blokCuaca.flat();
   if (!flat.length) throw new Error('Data prakiraan cuaca BMKG kosong untuk kode wilayah tersebut.');
 
+  const waktuSync = new Date().toISOString();
   const perTanggal = new Map();
   for (const item of flat) {
     const tgl = String(item.local_datetime || item.datetime || '').slice(0, 10);
@@ -667,29 +841,45 @@ async function sinkronkanCuacaBMKGManual(adm4) {
         kode_ikon_cuaca: String(item.weather ?? ''),
         suhu_celcius: Number(item.t) || 28,
         kelembapan_persen: Number(item.hu) || 75,
-        disinkronkan_pada: new Date().toISOString()
+        disinkronkan_pada: waktuSync
       });
     }
   }
   const hasil = Array.from(perTanggal.values()).slice(0, 3);
+  if (!hasil.length) throw new Error('Format tanggal prakiraan cuaca BMKG tidak terbaca.');
+  return { kode, namaWilayah, hasil, waktuSync };
+}
+
+function labelIntervalBMKG(menitRaw) {
+  const m = Number(menitRaw) || 360;
+  if (m < 60) return `${m} Menit`;
+  if (m === 1440) return '24 Jam (Harian)';
+  return `${Math.round(m / 60)} Jam`;
+}
+
+async function sinkronkanCuacaBMKGManual(adm4) {
+  const { kode, namaWilayah, hasil } = await ambilPrakiraanDariApiBMKG(adm4);
 
   if (IS_PREVIEW) {
     memoriPreview.prakiraan_cuaca = hasil.map(r => ({ id: buatUUID(), dibuat_pada: new Date().toISOString(), ...r }));
-    const idxSet = memoriPreview.pengaturan_sistem.findIndex(x => x.kunci_pengaturan === 'bmkg_kode_adm4');
-    if (idxSet >= 0) memoriPreview.pengaturan_sistem[idxSet].nilai_pengaturan = kode;
-    else memoriPreview.pengaturan_sistem.push({ id: buatUUID(), dibuat_pada: new Date().toISOString(), kunci_pengaturan: 'bmkg_kode_adm4', nilai_pengaturan: kode, keterangan: 'Kode ADM4 BMKG', diperbarui_pada: new Date().toISOString() });
-    stateMemori.pengaturan.bmkg_kode_adm4 = kode;
+    const simpanSetPreview = (kunci, nilai, ket) => {
+      const idx = memoriPreview.pengaturan_sistem.findIndex(x => x.kunci_pengaturan === kunci);
+      if (idx >= 0) memoriPreview.pengaturan_sistem[idx].nilai_pengaturan = nilai;
+      else memoriPreview.pengaturan_sistem.push({ id: buatUUID(), dibuat_pada: new Date().toISOString(), kunci_pengaturan: kunci, nilai_pengaturan: nilai, keterangan: ket, diperbarui_pada: new Date().toISOString() });
+      stateMemori.pengaturan[kunci] = nilai;
+    };
+    simpanSetPreview('bmkg_kode_adm4', kode, 'Kode ADM4 BMKG');
+    simpanSetPreview('bmkg_nama_wilayah', namaWilayah, 'Nama wilayah BMKG');
     await muatCuacaBMKG();
     return hasil;
   }
 
   const sb = await inisialisasiSupabase();
-  const { error: errSet } = await sb.from('pengaturan_sistem').upsert({
-    kunci_pengaturan: 'bmkg_kode_adm4',
-    nilai_pengaturan: kode,
-    keterangan: 'Kode wilayah ADM4 BMKG harian',
-    diperbarui_pada: new Date().toISOString()
-  }, { onConflict: 'kunci_pengaturan' });
+  const sekarangIso = new Date().toISOString();
+  const { error: errSet } = await sb.from('pengaturan_sistem').upsert([
+    { kunci_pengaturan: 'bmkg_kode_adm4', nilai_pengaturan: kode, keterangan: 'Kode wilayah ADM4 BMKG harian', diperbarui_pada: sekarangIso },
+    { kunci_pengaturan: 'bmkg_nama_wilayah', nilai_pengaturan: namaWilayah, keterangan: 'Nama wilayah BMKG terakhir', diperbarui_pada: sekarangIso }
+  ], { onConflict: 'kunci_pengaturan' });
   if (errSet) throw new Error(terjemahkanErrorPg(errSet));
 
   const { error: errDel } = await sb.from('prakiraan_cuaca').delete().neq('id', '00000000-0000-0000-0000-000000000000');
@@ -699,8 +889,188 @@ async function sinkronkanCuacaBMKGManual(adm4) {
   if (errIns) throw new Error(terjemahkanErrorPg(errIns));
 
   stateMemori.pengaturan.bmkg_kode_adm4 = kode;
+  stateMemori.pengaturan.bmkg_nama_wilayah = namaWilayah;
   await muatCuacaBMKG();
   return hasil;
+}
+
+async function cekDanJalankanAutoSyncBMKG() {
+  if (stateMemori.bmkgAutoSedangJalan) return;
+  const s = stateMemori.pengaturan || {};
+  if (String(s.bmkg_auto_aktif) !== 'true') return;
+
+  const adm4 = String(s.bmkg_kode_adm4 || '').trim();
+  if (!adm4) return;
+
+  const intervalMenit = Math.max(30, Number(s.bmkg_auto_interval_menit) || 360);
+  const terakhirSync = stateMemori.cuaca?.[0]?.disinkronkan_pada;
+  const selisihMenit = terakhirSync ? ((Date.now() - new Date(terakhirSync).getTime()) / 60000) : Infinity;
+  if (selisihMenit < intervalMenit) return;
+
+  stateMemori.bmkgAutoSedangJalan = true;
+  try {
+    const bolehTulisDb = IS_PREVIEW || stateMemori.userAktif?.role === 'admin';
+    if (bolehTulisDb) {
+      await sinkronkanCuacaBMKGManual(adm4);
+      if (stateMemori.menuAktif === 'dnc-m7') {
+        isiFormPengaturanM7(false);
+      }
+    } else {
+      // Pengunjung login/non-admin: refresh baca-saja dari API BMKG agar widget login selalu segar tanpa melanggar RLS
+      const { hasil } = await ambilPrakiraanDariApiBMKG(adm4);
+      stateMemori.cuaca = hasil;
+      renderWidgetCuacaLogin();
+    }
+  } catch (_) {
+    // Abaikan error latar belakang agar tidak mengganggu aktivitas pengguna
+  } finally {
+    stateMemori.bmkgAutoSedangJalan = false;
+  }
+}
+
+function aturJadwalAutoSyncBMKG() {
+  if (stateMemori.bmkgTimer) {
+    clearInterval(stateMemori.bmkgTimer);
+    stateMemori.bmkgTimer = null;
+  }
+  if (String(stateMemori.pengaturan?.bmkg_auto_aktif) !== 'true') return;
+  cekDanJalankanAutoSyncBMKG();
+  stateMemori.bmkgTimer = setInterval(() => {
+    cekDanJalankanAutoSyncBMKG();
+  }, 60000);
+}
+
+function kunciWilayahPesertaM1() {
+  const uid = stateMemori.userAktif?.id || 'guest';
+  return `dnc_bmkg_peserta_${uid}`;
+}
+
+function bacaPreferensiWilayahPeserta() {
+  try {
+    const raw = localStorage.getItem(kunciWilayahPesertaM1());
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function simpanPreferensiWilayahPeserta(data) {
+  try {
+    localStorage.setItem(kunciWilayahPesertaM1(), JSON.stringify(data));
+  } catch (_) {}
+}
+
+function renderKartuCuacaPesertaM1(daftar, labelWilayah, waktuSync = '', pesanKosong = '') {
+  const labelEl = document.getElementById('m1-cuaca-wilayah-label');
+  const isiEl = document.getElementById('m1-cuaca-isi');
+  if (!isiEl) return;
+
+  if (labelEl) {
+    const infoSync = waktuSync ? ` • Update ${formatTanggalWaktu(waktuSync)}` : '';
+    labelEl.textContent = labelWilayah
+      ? `${labelWilayah}${infoSync}`
+      : 'Pilih provinsi dan kabupaten/kota untuk memantau cuaca lokal dari BMKG.';
+  }
+
+  if (!Array.isArray(daftar) || !daftar.length) {
+    isiEl.innerHTML = `
+      <div class="dnc-cuaca-dash-item" style="grid-column:1/-1;">
+        <div class="dnc-cuaca-dash-kondisi">${esc(pesanKosong || 'Belum ada data prakiraan cuaca untuk wilayah pilihan.')}</div>
+        <div class="dnc-cuaca-dash-meta">Pilih Provinsi dan Kabupaten/Kota di atas lalu klik "Simpan & Muat Cuaca".</div>
+      </div>
+    `;
+    return;
+  }
+
+  const hariIniIso = new Date().toISOString().slice(0, 10);
+  const besokIso = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  isiEl.innerHTML = daftar.slice(0, 3).map((item, idx) => {
+    const labelHari = item.tanggal_prakiraan === hariIniIso
+      ? 'Hari Ini'
+      : item.tanggal_prakiraan === besokIso
+        ? 'Besok'
+        : (idx === 2 ? 'Lusa' : formatTanggal(item.tanggal_prakiraan));
+    return `
+      <div class="dnc-cuaca-dash-item">
+        <div class="dnc-cuaca-dash-hari">${esc(labelHari)} (${esc(formatTanggal(item.tanggal_prakiraan))})</div>
+        <div class="dnc-cuaca-dash-kondisi">${esc(item.kondisi_cuaca)}</div>
+        <div class="dnc-cuaca-dash-meta">${esc(item.suhu_celcius)}°C • RH ${esc(item.kelembapan_persen)}% • ${esc(item.slot_waktu)}</div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function inisialisasiCuacaPesertaM1() {
+  const kartu = document.getElementById('dnc-m1-cuaca-peserta');
+  const selProv = document.getElementById('m1-bmkg-provinsi');
+  const selKab = document.getElementById('m1-bmkg-kabkota');
+  if (!kartu || !selProv || !selKab) return;
+
+  kartu.classList.remove('dnc-disembunyikan');
+  const pref = bacaPreferensiWilayahPeserta();
+
+  // Tampilkan segera cache peserta atau cuaca default lembaga agar tidak berkedip
+  if (pref && Array.isArray(pref.cuaca) && pref.cuaca.length) {
+    stateMemori.cuacaPeserta = pref.cuaca;
+    renderKartuCuacaPesertaM1(pref.cuaca, pref.namaWilayah || `${pref.kabNama}, ${pref.provNama}`, pref.disinkronkanPada);
+  } else if (stateMemori.cuaca.length) {
+    const c0 = stateMemori.cuaca[0];
+    renderKartuCuacaPesertaM1(stateMemori.cuaca, `Default Lembaga: ${c0.nama_wilayah || c0.kode_wilayah_adm4}`, c0.disinkronkan_pada);
+  } else {
+    renderKartuCuacaPesertaM1([], '', '', 'Memuat pilihan wilayah BMKG...');
+  }
+
+  // Muat daftar provinsi dan pulihkan pilihan tersimpan
+  try {
+    const daftarProv = await ambilDaftarWilayahBMKG('provinsi');
+    const provAwal = pref?.provKode || String(stateMemori.pengaturan.bmkg_kode_adm4 || '').slice(0, 2);
+    isiOpsiSelectWilayah(selProv, daftarProv, 'Pilih Provinsi...', provAwal);
+    if (provAwal) {
+      const daftarKab = await ambilDaftarWilayahBMKG('kabkota', provAwal);
+      const kabAwal = pref?.kabKode || formatKodeKemendagri(stateMemori.pengaturan.bmkg_kode_adm4 || '', 'kabkota');
+      isiOpsiSelectWilayah(selKab, daftarKab, 'Pilih Kabupaten / Kota...', kabAwal);
+    } else {
+      isiOpsiSelectWilayah(selKab, [], 'Pilih provinsi dahulu...');
+    }
+  } catch (_) {}
+
+  // Segarkan otomatis di latar belakang jika cache cuaca peserta sudah lebih dari 30 menit
+  if (pref?.adm4) {
+    const umurMenit = pref.disinkronkanPada ? ((Date.now() - new Date(pref.disinkronkanPada).getTime()) / 60000) : Infinity;
+    if (umurMenit >= 30) {
+      try {
+        const { hasil, namaWilayah, waktuSync } = await ambilPrakiraanDariApiBMKG(pref.adm4);
+        const diperbarui = { ...pref, namaWilayah: pref.kabNama ? `${pref.kabNama}, ${pref.provNama}` : namaWilayah, cuaca: hasil, disinkronkanPada: waktuSync };
+        simpanPreferensiWilayahPeserta(diperbarui);
+        stateMemori.cuacaPeserta = hasil;
+        renderKartuCuacaPesertaM1(hasil, diperbarui.namaWilayah, waktuSync);
+      } catch (_) {}
+    }
+  }
+}
+
+async function simpanDanMuatCuacaPesertaM1(btn) {
+  const selProv = document.getElementById('m1-bmkg-provinsi');
+  const selKab = document.getElementById('m1-bmkg-kabkota');
+  const provKode = selProv?.value || '';
+  const kabKode = selKab?.value || '';
+  if (!provKode || !kabKode) {
+    tampilkanToast('Pilih Provinsi dan Kabupaten/Kota terlebih dahulu.', 'peringatan');
+    return;
+  }
+  const provNama = selProv.options[selProv.selectedIndex]?.textContent || '';
+  const kabNama = selKab.options[selKab.selectedIndex]?.textContent || '';
+
+  await denganLoading(btn, 'Memuat Cuaca...', async () => {
+    const { adm4 } = await resolusiAdm4DariKabKota(kabKode);
+    const { hasil, namaWilayah, waktuSync } = await ambilPrakiraanDariApiBMKG(adm4);
+    const labelTampil = `${kabNama}, ${provNama}`;
+    const pref = { provKode, provNama, kabKode, kabNama, adm4, namaWilayah: labelTampil, namaDetailBmkg: namaWilayah, cuaca: hasil, disinkronkanPada: waktuSync };
+    simpanPreferensiWilayahPeserta(pref);
+    stateMemori.cuacaPeserta = hasil;
+    renderKartuCuacaPesertaM1(hasil, labelTampil, waktuSync);
+    tampilkanToast(`Prakiraan cuaca BMKG untuk ${kabNama} berhasil dimuat.`, 'sukses');
+  });
 }
 
 const DB = {
@@ -1619,6 +1989,7 @@ function masukKeAplikasi(user) {
   const menuDiizinkan = menuUntukRole(user.role);
   const awal = menuDiizinkan.some(m => m.id === hashTarget) ? hashTarget : 'dnc-m1';
   bukaMenu(awal);
+  aturJadwalAutoSyncBMKG();
 }
 
 async function prosesKeluar() {
@@ -1632,12 +2003,14 @@ async function prosesKeluar() {
   }
   stateMemori.userAktif = null;
   stateMemori.sudahDimuat = {};
+  stateMemori.cuacaPeserta = [];
   document.getElementById('dnc-aplikasi').classList.add('dnc-disembunyikan');
   document.getElementById('dnc-halaman-login').classList.remove('dnc-disembunyikan');
   alihkanTabAuth('masuk');
   document.getElementById('form-login').reset();
   location.hash = '';
-  muatCuacaBMKG();
+  await muatCuacaBMKG();
+  aturJadwalAutoSyncBMKG();
 }
 
 function menuUntukRole(role) {
@@ -1833,6 +2206,7 @@ async function renderDashboardPengelola() {
 
   document.getElementById('dnc-m1-subjudul').textContent = 'Ringkasan operasional Bank Soal, Paket Tryout, dan kelulusan Passing Grade SKD.';
   document.getElementById('dnc-m1-gamifikasi').classList.add('dnc-disembunyikan');
+  document.getElementById('dnc-m1-cuaca-peserta')?.classList.add('dnc-disembunyikan');
 
   document.getElementById('dnc-m1-kpi').innerHTML = `
     <div class="dnc-kpi-kartu aksen-primer">
@@ -1952,6 +2326,7 @@ async function renderDashboardPeserta(semuaRank) {
   const gamif = hitungLevelXp(user.total_xp);
 
   document.getElementById('dnc-m1-subjudul').textContent = `Selamat datang, ${user.nama_lengkap}. Pantau progres skor SKD dan paket tryout aktif Anda.`;
+  inisialisasiCuacaPesertaM1();
 
   const elGamif = document.getElementById('dnc-m1-gamifikasi');
   elGamif.classList.remove('dnc-disembunyikan');
@@ -3897,7 +4272,47 @@ function bukaModalFormPengguna(dataEdit = null) {
   });
 }
 
-function isiFormPengaturanM7() {
+async function sinkronkanDropdownWilayahM7DariAdm4(adm4Raw) {
+  const selProv = document.getElementById('set-bmkg-provinsi');
+  const selKab = document.getElementById('set-bmkg-kabkota');
+  const selKec = document.getElementById('set-bmkg-kecamatan');
+  const selDesa = document.getElementById('set-bmkg-desa');
+  if (!selProv || !selKab || !selKec || !selDesa) return;
+
+  const adm4 = String(adm4Raw || '').trim();
+  const kodeProv = formatKodeKemendagri(adm4, 'provinsi');
+  const kodeKab = formatKodeKemendagri(adm4, 'kabkota');
+  const kodeKec = formatKodeKemendagri(adm4, 'kecamatan');
+  const kodeDesa = formatKodeKemendagri(adm4, 'desa');
+
+  try {
+    const daftarProv = await ambilDaftarWilayahBMKG('provinsi');
+    isiOpsiSelectWilayah(selProv, daftarProv, 'Pilih Provinsi...', kodeProv);
+
+    if (selProv.value) {
+      const daftarKab = await ambilDaftarWilayahBMKG('kabkota', selProv.value);
+      isiOpsiSelectWilayah(selKab, daftarKab, 'Pilih Kabupaten / Kota...', kodeKab);
+    } else {
+      isiOpsiSelectWilayah(selKab, [], 'Pilih provinsi dahulu...');
+    }
+
+    if (selKab.value) {
+      const daftarKec = await ambilDaftarWilayahBMKG('kecamatan', selKab.value);
+      isiOpsiSelectWilayah(selKec, daftarKec, 'Pilih Kecamatan...', kodeKec);
+    } else {
+      isiOpsiSelectWilayah(selKec, [], 'Pilih kab/kota dahulu...');
+    }
+
+    if (selKec.value) {
+      const daftarDesa = await ambilDaftarWilayahBMKG('desa', selKec.value);
+      isiOpsiSelectWilayah(selDesa, daftarDesa, 'Pilih Kelurahan / Desa...', kodeDesa);
+    } else {
+      isiOpsiSelectWilayah(selDesa, [], 'Pilih kecamatan dahulu...');
+    }
+  } catch (_) {}
+}
+
+function isiFormPengaturanM7(muatDropdownWilayah = true) {
   const s = stateMemori.pengaturan;
   document.getElementById('set-nama-lembaga').value = s.nama_lembaga || 'Sistem Tryout CAT CPNS';
   document.getElementById('set-pg-twk').value = s.pg_twk_umum || '65';
@@ -3905,24 +4320,40 @@ function isiFormPengaturanM7() {
   document.getElementById('set-pg-tkp').value = s.pg_tkp_umum || '166';
   document.getElementById('set-pg-cumlaude-tiu').value = s.pg_cumlaude_tiu || '85';
   document.getElementById('set-pg-cumlaude-total').value = s.pg_cumlaude_total || '311';
-  document.getElementById('set-bmkg-adm4').value = s.bmkg_kode_adm4 || '34.71.01.1001';
+  const adm4Aktif = s.bmkg_kode_adm4 || '34.71.01.1001';
+  document.getElementById('set-bmkg-adm4').value = adm4Aktif;
+
+  const autoAktif = String(s.bmkg_auto_aktif) === 'true';
+  const autoInterval = String(s.bmkg_auto_interval_menit || '360');
+  const cekAuto = document.getElementById('set-bmkg-auto-aktif');
+  const selInterval = document.getElementById('set-bmkg-auto-interval');
+  if (cekAuto) cekAuto.checked = autoAktif;
+  if (selInterval) selInterval.value = autoInterval;
+
+  const infoAuto = autoAktif
+    ? `Auto-Sync Aktif (Setiap ${labelIntervalBMKG(autoInterval)})`
+    : 'Auto-Sync Nonaktif';
 
   const statusEl = document.getElementById('m7-bmkg-status');
   const prevEl = document.getElementById('m7-bmkg-pratinjau');
   if (stateMemori.cuaca.length) {
     const c0 = stateMemori.cuaca[0];
     statusEl.className = 'dnc-badge dnc-badge-sukses';
-    statusEl.textContent = `Tersinkron (${formatTanggalWaktu(c0.disinkronkan_pada)}) • ${c0.nama_wilayah}`;
-    prevEl.innerHTML = stateMemori.cuaca.slice(0, 2).map(c => `
-      <div style="display:flex;justify-content:space-between;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;font-size:13px;">
+    statusEl.textContent = `Tersinkron (${formatTanggalWaktu(c0.disinkronkan_pada)}) • ${c0.nama_wilayah} • ${infoAuto}`;
+    prevEl.innerHTML = stateMemori.cuaca.slice(0, 3).map(c => `
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;font-size:13px;">
         <span><strong>${esc(formatTanggal(c.tanggal_prakiraan))}</strong> (${esc(c.slot_waktu)})</span>
         <span>${esc(c.kondisi_cuaca)} • ${esc(c.suhu_celcius)}°C • RH ${esc(c.kelembapan_persen)}%</span>
       </div>
     `).join('');
   } else {
     statusEl.className = 'dnc-badge dnc-badge-peringatan';
-    statusEl.textContent = 'Belum ada data prakiraan cuaca di database.';
+    statusEl.textContent = `Belum ada data prakiraan cuaca di database • ${infoAuto}`;
     prevEl.innerHTML = '';
+  }
+
+  if (muatDropdownWilayah) {
+    sinkronkanDropdownWilayahM7DariAdm4(adm4Aktif);
   }
 }
 // ===== AKHIR BLOK: DNC_M7_PENGGUNA_SISTEM =====
@@ -4173,11 +4604,98 @@ function pasangSemuaEvent() {
     });
   });
 
+  // M1 Dashboard Cuaca Mandiri Peserta
+  document.getElementById('m1-bmkg-provinsi')?.addEventListener('change', async function () {
+    const selKab = document.getElementById('m1-bmkg-kabkota');
+    const provKode = this.value;
+    if (!provKode) {
+      isiOpsiSelectWilayah(selKab, [], 'Pilih provinsi dahulu...');
+      return;
+    }
+    isiOpsiSelectWilayah(selKab, [], 'Memuat kab/kota...');
+    const daftarKab = await ambilDaftarWilayahBMKG('kabkota', provKode);
+    isiOpsiSelectWilayah(selKab, daftarKab, 'Pilih Kabupaten / Kota...');
+  });
+  document.getElementById('btn-m1-simpan-wilayah')?.addEventListener('click', function () {
+    simpanDanMuatCuacaPesertaM1(this);
+  });
+
+  // M7 Pemilih Wilayah Berjenjang BMKG (Provinsi -> Kab/Kota -> Kecamatan -> Kelurahan/Desa)
+  document.getElementById('set-bmkg-provinsi')?.addEventListener('change', async function () {
+    const selKab = document.getElementById('set-bmkg-kabkota');
+    const selKec = document.getElementById('set-bmkg-kecamatan');
+    const selDesa = document.getElementById('set-bmkg-desa');
+    isiOpsiSelectWilayah(selKec, [], 'Pilih kab/kota dahulu...');
+    isiOpsiSelectWilayah(selDesa, [], 'Pilih kecamatan dahulu...');
+    if (!this.value) {
+      isiOpsiSelectWilayah(selKab, [], 'Pilih provinsi dahulu...');
+      return;
+    }
+    isiOpsiSelectWilayah(selKab, [], 'Memuat kab/kota...');
+    const daftarKab = await ambilDaftarWilayahBMKG('kabkota', this.value);
+    isiOpsiSelectWilayah(selKab, daftarKab, 'Pilih Kabupaten / Kota...');
+  });
+
+  document.getElementById('set-bmkg-kabkota')?.addEventListener('change', async function () {
+    const selKec = document.getElementById('set-bmkg-kecamatan');
+    const selDesa = document.getElementById('set-bmkg-desa');
+    isiOpsiSelectWilayah(selDesa, [], 'Pilih kecamatan dahulu...');
+    if (!this.value) {
+      isiOpsiSelectWilayah(selKec, [], 'Pilih kab/kota dahulu...');
+      return;
+    }
+    isiOpsiSelectWilayah(selKec, [], 'Memuat kecamatan...');
+    const daftarKec = await ambilDaftarWilayahBMKG('kecamatan', this.value);
+    isiOpsiSelectWilayah(selKec, daftarKec, 'Pilih Kecamatan...');
+  });
+
+  document.getElementById('set-bmkg-kecamatan')?.addEventListener('change', async function () {
+    const selDesa = document.getElementById('set-bmkg-desa');
+    if (!this.value) {
+      isiOpsiSelectWilayah(selDesa, [], 'Pilih kecamatan dahulu...');
+      return;
+    }
+    isiOpsiSelectWilayah(selDesa, [], 'Memuat kelurahan/desa...');
+    const daftarDesa = await ambilDaftarWilayahBMKG('desa', this.value);
+    isiOpsiSelectWilayah(selDesa, daftarDesa, 'Pilih Kelurahan / Desa...');
+  });
+
+  document.getElementById('set-bmkg-desa')?.addEventListener('change', function () {
+    if (this.value) {
+      document.getElementById('set-bmkg-adm4').value = this.value;
+    }
+  });
+
+  document.getElementById('btn-m7-simpan-auto-bmkg')?.addEventListener('click', async function () {
+    const adm4 = document.getElementById('set-bmkg-adm4').value.trim();
+    if (!adm4) {
+      tampilkanToast('Pilih wilayah atau isi Kode Wilayah ADM4 BMKG terlebih dahulu.', 'peringatan');
+      return;
+    }
+    const autoAktif = document.getElementById('set-bmkg-auto-aktif')?.checked ? 'true' : 'false';
+    const interval = document.getElementById('set-bmkg-auto-interval')?.value || '360';
+    await denganLoading(this, 'Menyimpan...', async () => {
+      await DB.simpanBanyakPengaturan({
+        bmkg_kode_adm4: adm4,
+        bmkg_auto_aktif: autoAktif,
+        bmkg_auto_interval_menit: interval
+      });
+      aturJadwalAutoSyncBMKG();
+      isiFormPengaturanM7(false);
+      tampilkanToast(
+        autoAktif === 'true'
+          ? `Jadwal auto-sync BMKG aktif (setiap ${labelIntervalBMKG(interval)}).`
+          : 'Auto-sync berkala BMKG dinonaktifkan.',
+        'sukses'
+      );
+    });
+  });
+
   document.getElementById('btn-m7-sync-bmkg').addEventListener('click', async function () {
     const adm4 = document.getElementById('set-bmkg-adm4').value.trim();
     await denganLoading(this, 'Menarik BMKG...', async () => {
       const hasil = await sinkronkanCuacaBMKGManual(adm4);
-      isiFormPengaturanM7();
+      isiFormPengaturanM7(false);
       tampilkanToast(`Sinkronisasi BMKG berhasil (${hasil.length} hari prakiraan disimpan).`, 'sukses');
     });
   });
@@ -4196,6 +4714,7 @@ async function jalankanAplikasi() {
   try {
     await inisialisasiSupabase();
     await Promise.all([muatPengaturanSistem(), muatCuacaBMKG()]);
+    aturJadwalAutoSyncBMKG();
 
     // Pulihkan sesi Admin Supabase Auth otomatis saat mode produksi
     if (!IS_PREVIEW && supabaseClient) {
