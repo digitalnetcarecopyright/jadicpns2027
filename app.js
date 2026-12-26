@@ -1,10 +1,10 @@
 // DigitalNetCare@copyright
 // ===== BLOK: DNC_CONFIG =====
-const IS_PREVIEW = true; // Ubah menjadi false SAAT DEPLOY PRODUKSI agar terhubung murni ke Supabase tanpa data dummy
+const IS_PREVIEW = false; // Ubah menjadi false SAAT DEPLOY PRODUKSI agar terhubung murni ke Supabase tanpa data dummy
 
 // PASTE KREDENSIAL SUPABASE ANDA DI SINI (HANYA URL & ANON PUBLIC KEY, JANGAN PERNAH SERVICE_ROLE KEY)
-const SUPABASE_URL = "https://PROJECT_REF_ANDA.supabase.co";
-const SUPABASE_ANON_KEY = "ANON_PUBLIC_KEY_ANDA";
+const SUPABASE_URL = "https://mijfmiyiesbcuaccgsgt.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_5x3rIZJ9wTL1aLTPMYyEnQ_oWEv02CF";
 // ===== AKHIR BLOK: DNC_CONFIG =====
 
 // ===== BLOK: DNC_PWA =====
