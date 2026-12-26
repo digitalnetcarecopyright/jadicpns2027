@@ -467,31 +467,30 @@ a { color: var(--primary); text-decoration: none; }
   color: var(--text-muted);
 }
 
-.dnc-tab-auth {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  background: var(--surface-alt);
-  padding: 4px;
-  border-radius: var(--radius-sm);
-  margin-bottom: 18px;
-  border: 1px solid var(--border);
-}
-.dnc-tab-auth-btn {
-  min-height: 38px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  font-weight: 500;
-  font-size: 13.5px;
+.dnc-auth-pemisah {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 14px;
   color: var(--text-muted);
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  font-size: 12.5px;
 }
-.dnc-tab-auth-btn.aktif {
-  background: var(--surface);
-  color: var(--primary);
-  font-weight: 700;
-  box-shadow: var(--shadow-sm);
+.dnc-auth-pemisah::before,
+.dnc-auth-pemisah::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.dnc-auth-aksi-bawah {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+.dnc-auth-teks-kecil {
+  font-size: 12.5px;
+  color: var(--text-muted);
 }
 
 /* ===== SHELL APLIKASI UTAMA ===== */

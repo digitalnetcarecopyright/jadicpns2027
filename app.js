@@ -1137,8 +1137,8 @@ function renderIndikatorPreview() {
     slotLogin.innerHTML = `
       <div class="dnc-banner-preview">
         <strong>Mode Preview Aktif (Simulasi Memori Lokal)</strong>
-        <span>Admin: <code>admin@catcpns.dnc</code> / <code>admin123</code> (pilih Admin Sistem)</span>
-        <span>Peserta: <code>nadia.putri@email.id</code> / <code>peserta123</code> (pilih Peserta Tryout)</span>
+        <span>Admin: <code>admin@catcpns.dnc</code> / <code>admin123</code> (peran otomatis)</span>
+        <span>Peserta: <code>nadia.putri@email.id</code> / <code>peserta123</code> (peran otomatis)</span>
       </div>
     `;
   }
@@ -1154,20 +1154,13 @@ function renderIndikatorPreview() {
 function alihkanTabAuth(mode) {
   const formMasuk = document.getElementById('form-login');
   const formDaftar = document.getElementById('form-daftar');
-  const btnMasuk = document.getElementById('btn-tab-masuk');
-  const btnDaftar = document.getElementById('btn-tab-daftar');
   const isMasuk = mode === 'masuk';
-  formMasuk.classList.toggle('dnc-disembunyikan', !isMasuk);
-  formDaftar.classList.toggle('dnc-disembunyikan', isMasuk);
-  btnMasuk.classList.toggle('aktif', isMasuk);
-  btnDaftar.classList.toggle('aktif', !isMasuk);
-  btnMasuk.setAttribute('aria-selected', String(isMasuk));
-  btnDaftar.setAttribute('aria-selected', String(!isMasuk));
+  if (formMasuk) formMasuk.classList.toggle('dnc-disembunyikan', !isMasuk);
+  if (formDaftar) formDaftar.classList.toggle('dnc-disembunyikan', isMasuk);
 }
 
 async function prosesLogin(e) {
   e.preventDefault();
-  const peran = document.getElementById('login-peran').value;
   const email = document.getElementById('login-email').value.trim().toLowerCase();
   const sandi = document.getElementById('login-password').value;
   const btn = document.getElementById('btn-submit-login');
@@ -1183,60 +1176,87 @@ async function prosesLogin(e) {
     if (IS_PREVIEW) {
       await inisialisasiSupabase();
       const user = memoriPreview.pengguna.find(
-        u => teks(u.email) === email && u.role === peran && u.password_hash === sandiHash
+        u => teks(u.email) === email && u.password_hash === sandiHash
       );
-      if (!user) throw new Error('Email, kata sandi, atau peran tidak cocok.');
+      if (!user) throw new Error('Email atau kata sandi tidak cocok.');
       if (!user.status_aktif) throw new Error('Akun ini sedang dinonaktifkan.');
       masukKeAplikasi(user);
       return;
     }
 
     const sb = await inisialisasiSupabase();
-    if (peran === 'admin') {
-      const { data, error } = await sb.auth.signInWithPassword({ email, password: sandi });
-      if (error) throw new Error(terjemahkanErrorPg(error));
-      const authUser = data.user;
-      const { data: profil, error: errProfil } = await sb
-        .from('pengguna')
-        .select('*')
-        .or(`id.eq.${authUser.id},email.eq.${email}`)
-        .maybeSingle();
 
-      if (errProfil) throw new Error(terjemahkanErrorPg(errProfil));
-      let akunAdmin = profil;
-      if (!akunAdmin) {
-        const { data: baru, error: errIns } = await sb.from('pengguna').insert({
-          id: authUser.id,
-          email: authUser.email,
-          nama_lengkap: authUser.user_metadata?.nama_lengkap || 'Administrator CAT',
-          role: 'admin',
-          jenis_formasi: 'Umum',
-          status_aktif: true
-        }).select().single();
-        if (errIns) throw new Error(terjemahkanErrorPg(errIns));
-        akunAdmin = baru;
-      }
-      if (akunAdmin.role !== 'admin') {
-        await sb.auth.signOut();
-        throw new Error('Akun ini tidak memiliki hak akses Admin.');
-      }
-      if (!akunAdmin.status_aktif) {
-        await sb.auth.signOut();
-        throw new Error('Akun Admin sedang dinonaktifkan.');
-      }
-      masukKeAplikasi(akunAdmin);
+    // 1. Cek otomatis akun Panitia / Peserta via RPC dnc_login_otomatis (fallback ke dnc_login_non_admin)
+    let userNonAdmin = null;
+    const resAuto = await sb.rpc('dnc_login_otomatis', {
+      p_email: email,
+      p_password_hash: sandiHash
+    });
+
+    if (!resAuto.error) {
+      const kandidat = Array.isArray(resAuto.data) ? resAuto.data[0] : resAuto.data;
+      if (kandidat && kandidat.id) userNonAdmin = kandidat;
     } else {
-      const { data, error } = await sb.rpc('dnc_login_non_admin', {
-        p_email: email,
-        p_password_hash: sandiHash,
-        p_role: peran
-      });
-      if (error) throw new Error(terjemahkanErrorPg(error));
-      const user = Array.isArray(data) ? data[0] : data;
-      if (!user || !user.id) throw new Error('Email, kata sandi, atau peran tidak sesuai.');
-      if (!user.status_aktif) throw new Error('Akun Anda sedang dinonaktifkan.');
-      masukKeAplikasi(user);
+      const kodeErr = String(resAuto.error.code || '');
+      const msgErr = String(resAuto.error.message || '').toLowerCase();
+      const fungsiBelumAda = kodeErr === 'PGRST202' || kodeErr === '42883' || msgErr.includes('could not find the function') || msgErr.includes('does not exist');
+      if (!fungsiBelumAda) throw new Error(terjemahkanErrorPg(resAuto.error));
+
+      for (const peranFallback of ['peserta', 'panitia']) {
+        const resFb = await sb.rpc('dnc_login_non_admin', {
+          p_email: email,
+          p_password_hash: sandiHash,
+          p_role: peranFallback
+        });
+        if (!resFb.error) {
+          const kandidat = Array.isArray(resFb.data) ? resFb.data[0] : resFb.data;
+          if (kandidat && kandidat.id) {
+            userNonAdmin = kandidat;
+            break;
+          }
+        }
+      }
     }
+
+    if (userNonAdmin) {
+      if (!userNonAdmin.status_aktif) throw new Error('Akun Anda sedang dinonaktifkan.');
+      masukKeAplikasi(userNonAdmin);
+      return;
+    }
+
+    // 2. Cek otomatis akun Admin via Supabase Auth agar token RLS Admin aktif penuh
+    const { data, error } = await sb.auth.signInWithPassword({ email, password: sandi });
+    if (error) throw new Error('Email atau kata sandi tidak sesuai.');
+    const authUser = data.user;
+    const { data: profil, error: errProfil } = await sb
+      .from('pengguna')
+      .select('*')
+      .or(`id.eq.${authUser.id},email.eq.${email}`)
+      .maybeSingle();
+
+    if (errProfil) throw new Error(terjemahkanErrorPg(errProfil));
+    let akunAdmin = profil;
+    if (!akunAdmin) {
+      const { data: baru, error: errIns } = await sb.from('pengguna').insert({
+        id: authUser.id,
+        email: authUser.email,
+        nama_lengkap: authUser.user_metadata?.nama_lengkap || 'Administrator CAT',
+        role: 'admin',
+        jenis_formasi: 'Umum',
+        status_aktif: true
+      }).select().single();
+      if (errIns) throw new Error(terjemahkanErrorPg(errIns));
+      akunAdmin = baru;
+    }
+    if (akunAdmin.role !== 'admin') {
+      await sb.auth.signOut();
+      throw new Error('Akun ini tidak memiliki hak akses Admin.');
+    }
+    if (!akunAdmin.status_aktif) {
+      await sb.auth.signOut();
+      throw new Error('Akun Admin sedang dinonaktifkan.');
+    }
+    masukKeAplikasi(akunAdmin);
   });
 }
 
@@ -1334,6 +1354,7 @@ async function prosesKeluar() {
   stateMemori.sudahDimuat = {};
   document.getElementById('dnc-aplikasi').classList.add('dnc-disembunyikan');
   document.getElementById('dnc-halaman-login').classList.remove('dnc-disembunyikan');
+  alihkanTabAuth('masuk');
   document.getElementById('form-login').reset();
   location.hash = '';
   muatCuacaBMKG();
@@ -2746,8 +2767,7 @@ function mulaiTimerCAT() {
       return;
     }
     elTimer.textContent = formatDurasi(sisaDetik);
-    elTimer.classList.toggle('bahaya', sisaDetik <= 180);
-    elTimer.classList.toggle('peringatan', sisaDetik > 180 && sisaDetik <= 600);
+    elTimer.classList.toggle('kritis', sisaDetik <= 180);
   };
   tick();
   stateMemori.catAktif.timerId = setInterval(tick, 1000);
@@ -2787,9 +2807,9 @@ function renderSoalCATAktif() {
   wadahOpsi.innerHTML = daftarOpsi.map(op => {
     const aktif = jwb.jawaban_dipilih === op.h;
     return `
-      <button type="button" class="dnc-cat-opsi-btn ${aktif ? 'terpilih' : ''}" data-opsi="${op.h}">
+      <button type="button" class="dnc-cat-opsi ${aktif ? 'terpilih' : ''}" data-opsi="${op.h}">
         <span class="dnc-cat-opsi-huruf">${op.h}</span>
-        <span class="dnc-cat-opsi-teks">${esc(op.t)}</span>
+        <span>${esc(op.t)}</span>
       </button>
     `;
   }).join('');
@@ -2813,7 +2833,7 @@ function renderSoalCATAktif() {
   const nav = document.getElementById('m4-nav-nomor');
   nav.innerHTML = cat.daftarSoal.map((item, idx) => {
     const st = cat.jawabanMap[item.soal_id];
-    let cls = 'dnc-cat-num-btn';
+    let cls = 'dnc-cat-nomor';
     if (idx === cat.indeks) cls += ' aktif';
     if (st?.tandai_ragu) cls += ' ragu';
     else if (st?.jawaban_dipilih) cls += ' terjawab';
@@ -3310,7 +3330,7 @@ function renderPratinjauSertifikat(sesiId) {
   const lembaga = stateMemori.pengaturan.nama_lembaga || 'Sistem Tryout CAT CPNS';
 
   wadah.innerHTML = `
-    <div class="dnc-sertifikat-kertas" style="background:#FFFFFF;border:2px solid #4F46E5;border-radius:16px;padding:32px;max-width:780px;margin:0 auto;box-shadow:0 8px 28px rgba(15,23,42,0.08);">
+    <div id="dnc-area-cetak-sertifikat" class="dnc-sertifikat-lembar" style="background:#FFFFFF;border:2px solid #4F46E5;border-radius:16px;padding:32px;max-width:780px;margin:0 auto;box-shadow:0 8px 28px rgba(15,23,42,0.08);">
       <div style="text-align:center;border-bottom:2px solid #E2E8F0;padding-bottom:18px;margin-bottom:20px;">
         <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#4F46E5;font-weight:700;">${esc(lembaga)}</div>
         <h2 style="font-size:24px;margin:6px 0 4px;color:#0F172A;">SERTIFIKAT &amp; TRANSKRIP NILAI SKD</h2>
@@ -3558,8 +3578,8 @@ function isiFormPengaturanM7() {
 // ===== BLOK: DNC_BOOT =====
 function pasangSemuaEvent() {
   // Auth & Login
-  document.getElementById('btn-tab-masuk').addEventListener('click', () => alihkanTabAuth('masuk'));
-  document.getElementById('btn-tab-daftar').addEventListener('click', () => alihkanTabAuth('daftar'));
+  document.getElementById('btn-buka-daftar').addEventListener('click', () => alihkanTabAuth('daftar'));
+  document.getElementById('btn-kembali-login').addEventListener('click', () => alihkanTabAuth('masuk'));
   document.getElementById('form-login').addEventListener('submit', prosesLogin);
   document.getElementById('form-daftar').addEventListener('submit', prosesDaftarPeserta);
   document.getElementById('btn-eye-login').addEventListener('click', function () { togglePassword('login-password', this); });

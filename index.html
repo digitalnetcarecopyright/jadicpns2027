@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#4F46E5">
   <meta name="description" content="Sistem Tryout CAT CPNS - Platform Simulasi SKD TWK, TIU, dan TKP DigitalNetCare">
   <title>Sistem Tryout CAT CPNS</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=2">
 </head>
 <body>
 
@@ -166,25 +166,11 @@
       <div class="dnc-login-wadah">
         <div id="dnc-preview-login-slot"></div>
 
-        <div class="dnc-tab-auth" role="tablist">
-          <button type="button" id="btn-tab-masuk" class="dnc-tab-auth-btn aktif" role="tab" aria-selected="true">Masuk Akun</button>
-          <button type="button" id="btn-tab-daftar" class="dnc-tab-auth-btn" role="tab" aria-selected="false">Daftar Peserta</button>
-        </div>
-
         <!-- Form Masuk -->
         <form id="form-login" novalidate>
           <div class="dnc-login-tajuk">
             <h2>Masuk ke Portal CAT</h2>
-            <p>Gunakan akun Admin, Panitia, atau Peserta yang terdaftar.</p>
-          </div>
-
-          <div class="dnc-grup-form">
-            <label for="login-peran" class="dnc-label dnc-label-wajib">Masuk Sebagai</label>
-            <select id="login-peran" class="dnc-select" required>
-              <option value="peserta">Peserta Tryout</option>
-              <option value="panitia">Panitia Ujian</option>
-              <option value="admin">Admin Sistem</option>
-            </select>
+            <p>Masukkan email dan kata sandi. Peran Admin, Panitia, atau Peserta terdeteksi otomatis.</p>
           </div>
 
           <div class="dnc-grup-form">
@@ -203,6 +189,12 @@
           </div>
 
           <button type="submit" id="btn-submit-login" class="dnc-btn dnc-btn-primer dnc-btn-penuh">Masuk</button>
+
+          <div class="dnc-auth-pemisah"><span>atau</span></div>
+          <div class="dnc-auth-aksi-bawah">
+            <span class="dnc-auth-teks-kecil">Belum memiliki akun peserta?</span>
+            <button type="button" id="btn-buka-daftar" class="dnc-btn dnc-btn-sekunder dnc-btn-penuh">Daftar sebagai Peserta</button>
+          </div>
         </form>
 
         <!-- Form Daftar Peserta Mandiri -->
@@ -256,6 +248,12 @@
           </div>
 
           <button type="submit" id="btn-submit-daftar" class="dnc-btn dnc-btn-primer dnc-btn-penuh">Daftar &amp; Masuk</button>
+
+          <div class="dnc-auth-pemisah"><span>atau</span></div>
+          <div class="dnc-auth-aksi-bawah">
+            <span class="dnc-auth-teks-kecil">Sudah memiliki akun terdaftar?</span>
+            <button type="button" id="btn-kembali-login" class="dnc-btn dnc-btn-sekunder dnc-btn-penuh">Sudah punya akun? Masuk</button>
+          </div>
         </form>
       </div>
 
@@ -914,6 +912,6 @@
   <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
   <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=2"></script>
 </body>
 </html>
