@@ -568,6 +568,47 @@ a { color: var(--primary); text-decoration: none; }
   gap: 10px;
   min-width: 0;
 }
+.dnc-profil-btn-kartu {
+  min-height: 44px;
+  padding: 6px 8px;
+  margin: -6px -8px 0;
+  width: calc(100% + 16px);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.dnc-profil-btn-kartu:hover,
+.dnc-profil-btn-kartu:focus-visible {
+  background: var(--primary-soft);
+  border-color: rgba(79, 70, 229, 0.22);
+  outline: none;
+}
+.dnc-profil-btn-kartu.aktif {
+  background: var(--primary-soft);
+  border-color: rgba(79, 70, 229, 0.35);
+}
+.dnc-profil-hp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-main);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+  cursor: pointer;
+  max-width: 132px;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.dnc-profil-hp-btn:hover,
+.dnc-profil-hp-btn:focus-visible {
+  background: var(--primary-soft);
+  border-color: rgba(79, 70, 229, 0.3);
+  outline: none;
+}
 .dnc-avatar {
   width: 36px;
   height: 36px;
@@ -1695,6 +1736,107 @@ a { color: var(--primary); text-decoration: none; }
   vertical-align: middle;
 }
 
+.dnc-bmkg-auto-info {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+.dnc-bmkg-auto-info strong {
+  color: var(--text-main);
+}
+.dnc-bmkg-auto-info.is-sukses {
+  background: var(--accent-soft);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #065F46;
+}
+.dnc-bmkg-auto-info.is-error {
+  background: var(--danger-soft);
+  border-color: rgba(220, 38, 38, 0.35);
+  color: #991B1B;
+}
+
+/* ===== MENU PROFIL & GANTI KATA SANDI (DNC-M8) ===== */
+.dnc-profil-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.35fr);
+  gap: 18px;
+  align-items: start;
+}
+.dnc-profil-kartu-akun {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--radius);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+.dnc-avatar-besar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid rgba(79, 70, 229, 0.2);
+}
+.dnc-profil-meta-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dnc-profil-meta-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--border);
+  font-size: 13px;
+}
+.dnc-profil-meta-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.dnc-profil-meta-label {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.dnc-profil-meta-nilai {
+  color: var(--text-main);
+  font-weight: 600;
+  text-align: right;
+  word-break: break-word;
+}
+.dnc-sandi-tips {
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  border: 1px solid rgba(79, 70, 229, 0.22);
+  color: var(--secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+.dnc-profil-aksi-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
 /* ===== RESPONSIF TABLET (768px - 1023px) ===== */
 @media (max-width: 1023px) and (min-width: 768px) {
   :root { --sidebar-w: 212px; }
@@ -1703,6 +1845,7 @@ a { color: var(--primary); text-decoration: none; }
   .dnc-grid-2 { grid-template-columns: 1fr; }
   .dnc-cat-layout { grid-template-columns: 1fr; }
   .dnc-qris-admin-grid { grid-template-columns: 1fr; }
+  .dnc-profil-grid { grid-template-columns: 1fr; }
   .dnc-cuaca-dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dnc-konten-dalam { padding: 20px; }
 }
@@ -1942,5 +2085,14 @@ a { color: var(--primary); text-decoration: none; }
   .dnc-cek-label { min-height: 44px; }
   .dnc-tabel tbody td.dnc-tabel-cek { align-items: center; }
   .dnc-tabel tbody td.dnc-tabel-cek input[type="checkbox"] { width: 22px; height: 22px; }
+
+  /* Profil & Ganti Kata Sandi (M8) serta Diagnostik BMKG di HP */
+  .dnc-profil-hp-btn { min-height: 44px; padding: 0 10px; max-width: 148px; }
+  .dnc-profil-grid { grid-template-columns: 1fr; gap: 14px; }
+  .dnc-profil-meta-item { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .dnc-profil-meta-nilai { text-align: left; }
+  .dnc-profil-aksi-form { flex-direction: column; align-items: stretch; }
+  .dnc-profil-aksi-form .dnc-btn { width: 100%; min-height: 44px; }
+  .dnc-bmkg-auto-info { font-size: 12.5px; padding: 10px 12px; }
 }
 /* ===== AKHIR BLOK: DNC_RESPONSIF_HP ===== */

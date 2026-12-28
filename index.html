@@ -8,7 +8,7 @@
   <meta name="description" content="Sistem Tryout CAT CPNS - Platform Simulasi SKD TWK, TIU, dan TKP DigitalNetCare">
   <title>Sistem Tryout CAT CPNS</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%234F46E5'/%3E%3Ctext x='96' y='114' font-family='sans-serif' font-weight='700' font-size='64' fill='%23FFFFFF' text-anchor='middle'%3ECAT%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css?v=4">
+  <link rel="stylesheet" href="./style.css?v=5">
 </head>
 <body>
 
@@ -103,6 +103,14 @@
         <polyline points="6 9 6 2 18 2 18 9"></polyline>
         <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
         <rect x="6" y="14" width="12" height="8"></rect>
+      </symbol>
+      <symbol id="icon-user" viewBox="0 0 24 24">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+        <circle cx="12" cy="7" r="4"></circle>
+      </symbol>
+      <symbol id="icon-lock" viewBox="0 0 24 24">
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
       </symbol>
     </defs>
   </svg>
@@ -359,16 +367,13 @@
       <nav id="dnc-sidebar-nav" class="dnc-sidebar-nav"></nav>
 
       <div class="dnc-sidebar-kaki">
-        <div class="dnc-profil-ringkas">
+        <button type="button" id="btn-profil-desktop" class="dnc-profil-ringkas dnc-profil-btn-kartu" title="Buka Profil & Ganti Kata Sandi" aria-label="Buka Profil dan Ganti Kata Sandi">
           <div class="dnc-avatar" id="dnc-avatar-inisial">US</div>
           <div class="dnc-profil-teks">
             <div class="dnc-profil-nama" id="dnc-sidebar-nama-user">Pengguna</div>
             <div class="dnc-profil-role" id="dnc-sidebar-role-user">Role</div>
           </div>
-        </div>
-        <button type="button" id="btn-profil-desktop" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil dnc-btn-penuh" style="margin-bottom:6px;">
-          <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-settings"></use></svg>
-          <span>Profil &amp; Ganti Sandi</span>
+          <svg class="dnc-ikon dnc-ikon-sm" aria-hidden="true"><use href="#icon-user"></use></svg>
         </button>
         <button type="button" id="btn-keluar-desktop" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil dnc-btn-penuh">
           <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-logout"></use></svg>
@@ -386,10 +391,9 @@
           <span class="dnc-bilah-hp-nama" id="dnc-hp-nama-lembaga">CAT CPNS</span>
         </div>
         <div class="dnc-bilah-hp-kanan">
-          <span class="dnc-bilah-hp-user" id="dnc-hp-nama-user">Pengguna</span>
-          <button type="button" id="btn-profil-hp" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" aria-label="Profil dan Ganti Sandi">
-            <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-settings"></use></svg>
-            <span>Profil</span>
+          <button type="button" id="btn-profil-hp" class="dnc-profil-hp-btn" title="Profil & Ganti Kata Sandi" aria-label="Buka Profil dan Ganti Kata Sandi">
+            <svg class="dnc-ikon dnc-ikon-sm" aria-hidden="true"><use href="#icon-user"></use></svg>
+            <span class="dnc-bilah-hp-user" id="dnc-hp-nama-user">Pengguna</span>
           </button>
           <button type="button" id="btn-keluar-hp" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" aria-label="Keluar">
             <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-logout"></use></svg>
@@ -1017,6 +1021,9 @@
                 <div class="dnc-grup-form" style="margin-top:12px;">
                   <label class="dnc-label">Status Sinkronisasi Terakhir</label>
                   <div id="m7-bmkg-status" class="dnc-badge dnc-badge-netral" style="width:fit-content;">Belum ada data</div>
+                  <div id="m7-bmkg-auto-info" class="dnc-bmkg-auto-info">
+                    Jadwal tarik otomatis 38 provinsi harian belum dimuat.
+                  </div>
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
                   <button type="button" id="btn-m7-sync-semua-prov" class="dnc-btn dnc-btn-aksen">
@@ -1076,6 +1083,88 @@
                   </tbody>
                 </table>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- DNC-M8: Profil & Ganti Kata Sandi (Semua Role) -->
+        <section id="sec-dnc-m8" class="dnc-seksi dnc-disembunyikan">
+          <div class="dnc-kepala-halaman">
+            <div>
+              <h1 class="dnc-judul-halaman">Profil &amp; Keamanan Akun</h1>
+              <p class="dnc-subjudul-halaman">Lihat ringkasan identitas akun Anda dan perbarui kata sandi kapan saja (termasuk setelah reset Lupa Kata Sandi).</p>
+            </div>
+          </div>
+
+          <div class="dnc-profil-grid">
+            <div class="dnc-kartu">
+              <div class="dnc-kartu-kepala">
+                <div>
+                  <h2 class="dnc-kartu-judul">Ringkasan Akun</h2>
+                  <p class="dnc-kartu-sub">Data akun yang sedang aktif pada sesi ini.</p>
+                </div>
+              </div>
+              <div id="m8-profil-ringkasan">
+                <div class="dnc-profil-kartu-akun">
+                  <div class="dnc-avatar-besar">US</div>
+                  <div class="dnc-profil-teks">
+                    <div class="dnc-profil-nama">Pengguna</div>
+                    <div class="dnc-profil-role">Memuat data akun...</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="dnc-kartu">
+              <div class="dnc-kartu-kepala">
+                <div>
+                  <h2 class="dnc-kartu-judul">Ganti Kata Sandi</h2>
+                  <p class="dnc-kartu-sub">Berlaku untuk seluruh peran (Admin, Panitia, dan Peserta).</p>
+                </div>
+              </div>
+
+              <div class="dnc-sandi-tips">
+                <strong>Panduan Keamanan:</strong> Gunakan minimal <strong>6 karakter</strong> (disarankan kombinasi huruf besar, huruf kecil, dan angka). Jika Anda baru masuk menggunakan <em>kata sandi sementara</em> dari email Lupa Kata Sandi, masukkan sandi sementara tersebut pada kolom <strong>Kata Sandi Saat Ini</strong>.
+              </div>
+
+              <form id="form-m8-ganti-sandi" novalidate>
+                <div class="dnc-grup-form">
+                  <label for="m8-sandi-lama" class="dnc-label dnc-label-wajib">Kata Sandi Saat Ini</label>
+                  <div class="dnc-input-sandi-bungkus">
+                    <input type="password" id="m8-sandi-lama" class="dnc-input" placeholder="Masukkan kata sandi saat ini / sandi sementara" autocomplete="current-password" required>
+                    <button type="button" id="btn-eye-m8-lama" class="dnc-btn-intip-sandi" aria-label="Tampilkan atau sembunyikan kata sandi saat ini">
+                      <svg class="dnc-ikon"><use href="#icon-eye"></use></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="dnc-grup-form">
+                  <label for="m8-sandi-baru" class="dnc-label dnc-label-wajib">Kata Sandi Baru</label>
+                  <div class="dnc-input-sandi-bungkus">
+                    <input type="password" id="m8-sandi-baru" class="dnc-input" placeholder="Minimal 6 karakter" autocomplete="new-password" minlength="6" required>
+                    <button type="button" id="btn-eye-m8-baru" class="dnc-btn-intip-sandi" aria-label="Tampilkan atau sembunyikan kata sandi baru">
+                      <svg class="dnc-ikon"><use href="#icon-eye"></use></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="dnc-grup-form">
+                  <label for="m8-sandi-konfirmasi" class="dnc-label dnc-label-wajib">Ulangi Kata Sandi Baru</label>
+                  <div class="dnc-input-sandi-bungkus">
+                    <input type="password" id="m8-sandi-konfirmasi" class="dnc-input" placeholder="Ketik ulang kata sandi baru" autocomplete="new-password" minlength="6" required>
+                    <button type="button" id="btn-eye-m8-konfirmasi" class="dnc-btn-intip-sandi" aria-label="Tampilkan atau sembunyikan ulangan kata sandi baru">
+                      <svg class="dnc-ikon"><use href="#icon-eye"></use></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="dnc-profil-aksi-form">
+                  <button type="submit" id="btn-m8-simpan-sandi" class="dnc-btn dnc-btn-primer">
+                    <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-lock"></use></svg>
+                    <span>Simpan Kata Sandi Baru</span>
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </section>
@@ -1139,6 +1228,6 @@
   <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
   <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
 
-  <script type="module" src="./app.js?v=5"></script>
+  <script type="module" src="./app.js?v=6"></script>
 </body>
 </html>
