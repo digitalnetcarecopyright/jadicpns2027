@@ -8,7 +8,7 @@
   <meta name="description" content="Sistem Tryout CAT CPNS - Platform Simulasi SKD TWK, TIU, dan TKP DigitalNetCare">
   <title>Sistem Tryout CAT CPNS</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%234F46E5'/%3E%3Ctext x='96' y='114' font-family='sans-serif' font-weight='700' font-size='64' fill='%23FFFFFF' text-anchor='middle'%3ECAT%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css?v=6">
+  <link rel="stylesheet" href="./style.css?v=7">
 </head>
 <body>
 
@@ -221,6 +221,12 @@
 
     <section class="dnc-login-panel-kanan">
       <div class="dnc-login-wadah">
+        <div class="dnc-auth-overlay-bar" id="dnc-auth-overlay-bar">
+          <button type="button" id="btn-tutup-auth-overlay" class="dnc-btn-tutup-auth-overlay" aria-label="Kembali ke Tampilan Publik">
+            <svg class="dnc-ikon dnc-ikon-sm" aria-hidden="true"><use href="#icon-x"></use></svg>
+            <span>Kembali ke Beranda</span>
+          </button>
+        </div>
         <div id="dnc-preview-login-slot"></div>
 
         <!-- Form Masuk -->
@@ -415,7 +421,7 @@
       <nav id="dnc-sidebar-nav" class="dnc-sidebar-nav"></nav>
 
       <div class="dnc-sidebar-kaki">
-        <button type="button" id="btn-profil-desktop" class="dnc-profil-ringkas dnc-profil-btn-kartu" title="Buka Profil & Ganti Kata Sandi" aria-label="Buka Profil dan Ganti Kata Sandi">
+        <button type="button" id="btn-profil-desktop" class="dnc-profil-ringkas dnc-profil-btn-kartu dnc-only-auth" title="Buka Profil & Ganti Kata Sandi" aria-label="Buka Profil dan Ganti Kata Sandi">
           <div class="dnc-avatar" id="dnc-avatar-inisial">US</div>
           <div class="dnc-profil-teks">
             <div class="dnc-profil-nama" id="dnc-sidebar-nama-user">Pengguna</div>
@@ -423,10 +429,20 @@
           </div>
           <svg class="dnc-ikon dnc-ikon-sm" aria-hidden="true"><use href="#icon-user"></use></svg>
         </button>
-        <button type="button" id="btn-keluar-desktop" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil dnc-btn-penuh">
+        <button type="button" id="btn-keluar-desktop" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil dnc-btn-penuh dnc-only-auth">
           <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-logout"></use></svg>
           <span>Keluar</span>
         </button>
+        <div class="dnc-guest-sidebar-aksi dnc-only-guest" id="dnc-guest-sidebar-aksi">
+          <button type="button" id="btn-guest-masuk-desktop" class="dnc-btn dnc-btn-primer dnc-btn-kecil dnc-btn-penuh">
+            <svg class="dnc-ikon dnc-ikon-sm" aria-hidden="true"><use href="#icon-user"></use></svg>
+            <span>Masuk</span>
+          </button>
+          <button type="button" id="btn-guest-daftar-desktop" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil dnc-btn-penuh">
+            <svg class="dnc-ikon dnc-ikon-sm" aria-hidden="true"><use href="#icon-plus"></use></svg>
+            <span>Daftar Gratis</span>
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -439,19 +455,42 @@
           <span class="dnc-bilah-hp-nama" id="dnc-hp-nama-lembaga">CAT CPNS</span>
         </div>
         <div class="dnc-bilah-hp-kanan">
-          <button type="button" id="btn-profil-hp" class="dnc-profil-hp-btn" title="Profil & Ganti Kata Sandi" aria-label="Buka Profil dan Ganti Kata Sandi">
+          <button type="button" id="btn-profil-hp" class="dnc-profil-hp-btn dnc-only-auth" title="Profil & Ganti Kata Sandi" aria-label="Buka Profil dan Ganti Kata Sandi">
             <svg class="dnc-ikon dnc-ikon-sm" aria-hidden="true"><use href="#icon-user"></use></svg>
             <span class="dnc-bilah-hp-user" id="dnc-hp-nama-user">Pengguna</span>
           </button>
-          <button type="button" id="btn-keluar-hp" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" aria-label="Keluar">
+          <button type="button" id="btn-keluar-hp" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil dnc-only-auth" aria-label="Keluar">
             <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-logout"></use></svg>
             <span>Keluar</span>
           </button>
+          <div class="dnc-guest-hp-aksi dnc-only-guest" id="dnc-guest-hp-aksi">
+            <button type="button" id="btn-guest-masuk-hp" class="dnc-btn dnc-btn-primer dnc-btn-kecil" aria-label="Masuk">
+              <span>Masuk</span>
+            </button>
+            <button type="button" id="btn-guest-daftar-hp" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" aria-label="Daftar Gratis">
+              <span>Daftar</span>
+            </button>
+          </div>
         </div>
       </header>
 
       <div class="dnc-konten-dalam">
         <div id="dnc-preview-app-slot"></div>
+
+        <!-- Bilah Informasi Mode Guest (Publik) -->
+        <div id="dnc-guest-bar" class="dnc-guest-bar dnc-only-guest" role="region" aria-label="Informasi Mode Pengunjung">
+          <div class="dnc-guest-bar-info">
+            <div class="dnc-guest-bar-judul">
+              <span class="dnc-guest-pill">Mode Publik</span>
+              <span>Jelajahi Dashboard &amp; Paket Tryout CAT CPNS</span>
+            </div>
+            <p class="dnc-guest-bar-sub">Anda sedang melihat tampilan publik tanpa login. Masuk atau daftar akun gratis untuk mengerjakan simulasi SKD, menyimpan nilai, dan mengakses fasilitas peserta.</p>
+          </div>
+          <div class="dnc-guest-bar-aksi">
+            <button type="button" id="btn-guest-masuk-bar" class="dnc-btn dnc-btn-primer dnc-btn-kecil">Masuk</button>
+            <button type="button" id="btn-guest-daftar-bar" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil">Daftar Gratis</button>
+          </div>
+        </div>
 
         <!-- DNC-M1: Dashboard -->
         <section id="sec-dnc-m1" class="dnc-seksi">
@@ -1361,6 +1400,6 @@
   <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
   <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
 
-  <script type="module" src="./app.js?v=7"></script>
+  <script type="module" src="./app.js?v=8"></script>
 </body>
 </html>

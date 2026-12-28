@@ -405,6 +405,8 @@ const DAFTAR_MENU = [
 
 const stateMemori = {
   userAktif: null,
+  modePublik: false,
+  authOverlayTerbuka: false,
   menuAktif: 'dnc-m1',
   sudahDimuat: {},
   pengaturan: {
@@ -3005,14 +3007,77 @@ function perbaruiLabelTierSidebar() {
   }
 }
 
+const MENU_PUBLIK_GUEST = ['dnc-m1', 'dnc-m4', 'dnc-m6'];
+
+function isModePublik() {
+  return !stateMemori.userAktif;
+}
+
+function bukaAuthOverlay(mode = 'masuk', opsi = {}) {
+  if (opsi.bukaUpgradeSetelahDaftar !== undefined) {
+    stateMemori.bukaUpgradeSetelahDaftar = Boolean(opsi.bukaUpgradeSetelahDaftar);
+  }
+  stateMemori.authOverlayTerbuka = true;
+  const halLogin = document.getElementById('dnc-halaman-login');
+  if (halLogin) {
+    halLogin.classList.remove('dnc-disembunyikan');
+    halLogin.classList.add('dnc-auth-overlay');
+    halLogin.scrollTop = 0;
+  }
+  document.body.classList.add('dnc-auth-terbuka');
+  alihkanTabAuth(mode);
+  renderWidgetCuacaLogin();
+  if (mode === 'masuk') document.getElementById('login-email')?.focus();
+  else if (mode === 'daftar') document.getElementById('daftar-nama')?.focus();
+}
+
+function tutupAuthOverlay() {
+  stateMemori.authOverlayTerbuka = false;
+  stateMemori.bukaUpgradeSetelahDaftar = false;
+  const halLogin = document.getElementById('dnc-halaman-login');
+  if (halLogin) {
+    halLogin.classList.remove('dnc-auth-overlay');
+    halLogin.classList.add('dnc-disembunyikan');
+  }
+  document.body.classList.remove('dnc-auth-terbuka');
+}
+
+async function masukModePublik() {
+  stateMemori.userAktif = null;
+  stateMemori.modePublik = true;
+  stateMemori.authOverlayTerbuka = false;
+  stateMemori.sudahDimuat = {};
+  document.body.classList.add('dnc-is-guest');
+  document.body.classList.remove('dnc-auth-terbuka');
+  const halLogin = document.getElementById('dnc-halaman-login');
+  if (halLogin) {
+    halLogin.classList.remove('dnc-auth-overlay');
+    halLogin.classList.add('dnc-disembunyikan');
+  }
+  document.getElementById('dnc-aplikasi')?.classList.remove('dnc-disembunyikan');
+  renderNavigasi();
+  const hashTarget = (location.hash || '').replace('#', '');
+  const menuDiizinkan = menuUntukRole('guest');
+  const awal = menuDiizinkan.some(m => m.id === hashTarget) ? hashTarget : 'dnc-m1';
+  await bukaMenu(awal);
+}
+
 function masukKeAplikasi(user) {
   user.tier_akses = dapatkanTierPengguna(user);
   stateMemori.userAktif = user;
+  stateMemori.modePublik = false;
+  stateMemori.authOverlayTerbuka = false;
   stateMemori.sudahDimuat = {};
   if (user?.kode_provinsi) {
     simpanProvinsiTerakhirLokal(user.kode_provinsi, user.asal_provinsi || '');
   }
-  document.getElementById('dnc-halaman-login').classList.add('dnc-disembunyikan');
+  document.body.classList.remove('dnc-is-guest');
+  document.body.classList.remove('dnc-auth-terbuka');
+  const halLogin = document.getElementById('dnc-halaman-login');
+  if (halLogin) {
+    halLogin.classList.remove('dnc-auth-overlay');
+    halLogin.classList.add('dnc-disembunyikan');
+  }
   document.getElementById('dnc-aplikasi').classList.remove('dnc-disembunyikan');
 
   const inisial = (user.nama_lengkap || 'US')
@@ -3047,33 +3112,39 @@ async function prosesKeluar() {
   if (!IS_PREVIEW && supabaseClient) {
     try { await supabaseClient.auth.signOut(); } catch (_) {}
   }
-  stateMemori.userAktif = null;
-  stateMemori.sudahDimuat = {};
-  document.getElementById('dnc-aplikasi').classList.add('dnc-disembunyikan');
-  document.getElementById('dnc-halaman-login').classList.remove('dnc-disembunyikan');
-  alihkanTabAuth('masuk');
-  document.getElementById('form-login').reset();
+  document.getElementById('form-login')?.reset();
   location.hash = '';
+  alihkanTabAuth('masuk');
   await muatCuacaBMKG();
+  await masukModePublik();
   aturJadwalAutoSyncBMKG();
 }
 
 function menuUntukRole(role) {
+  if (!role || role === 'guest') {
+    return DAFTAR_MENU.filter(m => MENU_PUBLIK_GUEST.includes(m.id));
+  }
   return DAFTAR_MENU.filter(m => m.roles.includes(role));
 }
 
 function renderNavigasi() {
   const user = stateMemori.userAktif;
-  if (!user) return;
-  const menus = menuUntukRole(user.role);
+  const isGuest = !user;
+  const menus = menuUntukRole(isGuest ? 'guest' : user.role);
 
   const sidebar = document.getElementById('dnc-sidebar-nav');
-  sidebar.innerHTML = menus.map(m => `
-    <button type="button" class="dnc-nav-item" data-menu="${m.id}">
-      <svg class="dnc-ikon"><use href="${m.ikon}"></use></svg>
-      <span>${esc(m.label)}</span>
-    </button>
-  `).join('');
+  sidebar.innerHTML = menus.map(m => {
+    const ikonKunci = isGuest && m.id === 'dnc-m6'
+      ? `<svg class="dnc-ikon dnc-nav-lock" aria-hidden="true"><use href="#icon-lock"></use></svg>`
+      : '';
+    return `
+      <button type="button" class="dnc-nav-item" data-menu="${m.id}">
+        <svg class="dnc-ikon"><use href="${m.ikon}"></use></svg>
+        <span>${esc(m.label)}</span>
+        ${ikonKunci}
+      </button>
+    `;
+  }).join('');
 
   sidebar.querySelectorAll('.dnc-nav-item').forEach(btn => {
     btn.addEventListener('click', () => bukaMenu(btn.dataset.menu));
@@ -3124,8 +3195,7 @@ function renderNavigasi() {
 
 async function bukaMenu(menuId) {
   const user = stateMemori.userAktif;
-  if (!user) return;
-  const diizinkan = menuUntukRole(user.role);
+  const diizinkan = menuUntukRole(user ? user.role : 'guest');
   if (!diizinkan.some(m => m.id === menuId)) {
     menuId = 'dnc-m1';
   }
@@ -3202,7 +3272,11 @@ function konfirmasiAksi(judul, pesan, teksYa = 'Ya, Lanjutkan') {
 }
 async function bukaModalUpgradePremium(alasan = '') {
   const user = stateMemori.userAktif;
-  if (!user) return;
+  if (!user) {
+    bukaAuthOverlay('daftar', { bukaUpgradeSetelahDaftar: true });
+    tampilkanToast(alasan || 'Daftar akun gratis terlebih dahulu untuk melanjutkan upgrade ke Premium.', 'info');
+    return;
+  }
   if (isPesertaPremium(user)) {
     tampilkanToast('Akun Anda sudah berstatus Premium. Seluruh fitur telah terbuka.', 'sukses');
     return;
@@ -3333,8 +3407,19 @@ async function bukaModalUpgradePremium(alasan = '') {
 // ===== BLOK: DNC_M1_DASHBOARD =====
 async function muatMenuM1(paksa = false) {
   const user = stateMemori.userAktif;
-  if (!user) return;
   if (stateMemori.sudahDimuat.m1 && !paksa) return;
+
+  if (!user) {
+    const paket = await DB.daftarPaket().catch(err => {
+      console.warn('Akses publik paket_tryout terbatas:', err?.message || err);
+      return [];
+    });
+    stateMemori.paketTryout = paket;
+    stateMemori.sesiUjian = [];
+    await renderDashboardPublik();
+    stateMemori.sudahDimuat.m1 = true;
+    return;
+  }
 
   const isPengelola = user.role === 'admin' || user.role === 'panitia';
   if (isPengelola) {
@@ -3796,6 +3881,194 @@ async function renderDashboardPeserta(semuaRank) {
         datasets: [{
           label: 'Skor Terakhir',
           data: terakhir ? [terakhir.skor_twk, terakhir.skor_tiu, terakhir.skor_tkp] : [0, 0, 0],
+          backgroundColor: ['#4F46E5', '#6366F1', '#10B981'],
+          borderRadius: 6
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+    }
+  );
+}
+
+async function renderDashboardPublik() {
+  const s = stateMemori.pengaturan;
+  const paketAktif = stateMemori.paketTryout.filter(p => p.status_paket === 'Aktif');
+  const jmlGratis = paketAktif.filter(p => dapatkanAksesPaket(p) === 'Gratis').length;
+  const jmlPremium = paketAktif.filter(p => dapatkanAksesPaket(p) === 'Premium').length;
+  const pgTwk = Number(s.pg_twk_umum || 65);
+  const pgTiu = Number(s.pg_tiu_umum || 80);
+  const pgTkp = Number(s.pg_tkp_umum || 166);
+
+  const subJudulEl = document.getElementById('dnc-m1-subjudul');
+  if (subJudulEl) {
+    subJudulEl.textContent = 'Jelajahi paket simulasi SKD CPNS dan fasilitas belajar. Masuk atau daftar akun gratis untuk mulai mengerjakan tryout.';
+  }
+
+  const slotUpgrade = document.getElementById('dnc-m1-upgrade-slot');
+  if (slotUpgrade) {
+    slotUpgrade.classList.add('dnc-disembunyikan');
+    slotUpgrade.innerHTML = '';
+  }
+
+  const slotGamif = document.getElementById('dnc-m1-gamifikasi');
+  if (slotGamif) {
+    slotGamif.classList.add('dnc-disembunyikan');
+    slotGamif.innerHTML = '';
+  }
+
+  const slotFasilitas = document.getElementById('dnc-m1-fasilitas');
+  if (slotFasilitas) {
+    slotFasilitas.classList.remove('dnc-disembunyikan');
+    const daftarFasilitas = [
+      {
+        vip: false,
+        judul: s.ebook_gratis_judul || 'E-Book Ringkasan Materi SKD',
+        desc: 'Materi ringkas TWK, TIU, dan TKP. Daftar akun gratis untuk membuka tautan.',
+        teksBtn: 'Daftar untuk Akses'
+      },
+      {
+        vip: false,
+        judul: s.grup_gratis_judul || 'Grup Belajar CPNS Gratis',
+        desc: 'Komunitas diskusi umum dan info jadwal tryout bagi peserta terdaftar.',
+        teksBtn: 'Masuk / Daftar'
+      },
+      {
+        vip: true,
+        judul: s.ebook_vip_judul || 'Modul Bedah Soal & Trik SKD VIP',
+        desc: 'Bank rumus cepat, strategi manajemen waktu & bedah soal HOTS.',
+        teksBtn: 'Daftar & Upgrade VIP'
+      },
+      {
+        vip: true,
+        judul: s.grup_vip_judul || 'Grup Mentoring CPNS VIP',
+        desc: 'Grup eksklusif pembahasan intensif khusus peserta Premium.',
+        teksBtn: 'Daftar & Upgrade VIP'
+      }
+    ];
+
+    slotFasilitas.innerHTML = `
+      <div class="dnc-fasilitas-section">
+        <div class="dnc-fasilitas-section-head">
+          <h2 class="dnc-fasilitas-section-judul">Fasilitas Belajar Peserta</h2>
+          <span class="dnc-guest-pill">Mode Publik</span>
+        </div>
+        <div class="dnc-fasilitas-grid">
+          ${daftarFasilitas.map(f => `
+            <article class="dnc-fasilitas-kartu is-guest-lock${f.vip ? ' is-vip' : ''}">
+              <div>
+                <div class="dnc-fasilitas-header">
+                  <span class="dnc-fasilitas-ikon"><svg class="dnc-ikon"><use href="#icon-lock"></use></svg></span>
+                  <span class="dnc-tier-badge ${f.vip ? 'dnc-tier-premium' : 'dnc-tier-gratis'}">${f.vip ? 'Premium' : 'Gratis'}</span>
+                </div>
+                <div class="dnc-fasilitas-judul">${esc(f.judul)}</div>
+                <p class="dnc-fasilitas-desc">${esc(f.desc)}</p>
+              </div>
+              <div class="dnc-fasilitas-aksi">
+                <button type="button" class="dnc-btn ${f.vip ? 'dnc-btn-upgrade' : 'dnc-btn-primer'} dnc-btn-kecil" data-guest-fasilitas="${f.vip ? 'vip' : 'gratis'}">${esc(f.teksBtn)}</button>
+              </div>
+            </article>
+          `).join('')}
+        </div>
+      </div>
+    `;
+
+    slotFasilitas.querySelectorAll('[data-guest-fasilitas]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const isVip = btn.dataset.guestFasilitas === 'vip';
+        bukaAuthOverlay('daftar', { bukaUpgradeSetelahDaftar: isVip });
+      });
+    });
+  }
+
+  document.getElementById('dnc-m1-kpi').innerHTML = `
+    <div class="dnc-kpi-kartu aksen-primer">
+      <div class="dnc-kpi-label">Paket Tryout Aktif</div>
+      <div class="dnc-kpi-nilai">${paketAktif.length}</div>
+      <div class="dnc-kpi-ket">Tersedia untuk dilihat</div>
+    </div>
+    <div class="dnc-kpi-kartu aksen-sukses">
+      <div class="dnc-kpi-label">Paket Gratis</div>
+      <div class="dnc-kpi-nilai">${jmlGratis}</div>
+      <div class="dnc-kpi-ket">Langsung akses setelah daftar</div>
+    </div>
+    <div class="dnc-kpi-kartu aksen-peringatan">
+      <div class="dnc-kpi-label">Paket Premium</div>
+      <div class="dnc-kpi-nilai">${jmlPremium}</div>
+      <div class="dnc-kpi-ket">Pembahasan &amp; peringkat penuh</div>
+    </div>
+    <div class="dnc-kpi-kartu">
+      <div class="dnc-kpi-label">Ambang Batas SKD</div>
+      <div class="dnc-kpi-nilai" style="font-size:19px;">${pgTwk}/${pgTiu}/${pgTkp}</div>
+      <div class="dnc-kpi-ket">Formasi Umum (TWK/TIU/TKP)</div>
+    </div>
+  `;
+
+  document.getElementById('dnc-m1-peringatan-slot').innerHTML = '';
+  document.getElementById('dnc-m1-tabel-judul').textContent = 'Paket Tryout Aktif';
+  document.getElementById('dnc-m1-tabel-sub').textContent = 'Masuk atau daftar akun gratis untuk mulai mengerjakan simulasi SKD';
+  document.getElementById('dnc-m1-thead').innerHTML = `
+    <tr><th>Paket Tryout</th><th>Jenis &amp; Akses</th><th>Durasi</th><th>Jadwal Penutupan</th><th>Aksi</th></tr>
+  `;
+  const tbody = document.getElementById('dnc-m1-tbody');
+  if (!paketAktif.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="dnc-tabel-kosong">Belum ada paket tryout aktif yang tampil publik saat ini.</td></tr>`;
+  } else {
+    tbody.innerHTML = paketAktif.map(p => {
+      const akses = dapatkanAksesPaket(p);
+      const isPrem = akses === 'Premium';
+      return `
+        <tr>
+          <td data-label="Paket Tryout"><strong>${esc(p.nama_paket)}</strong></td>
+          <td data-label="Jenis &amp; Akses">
+            <div class="dnc-paket-meta-baris">
+              <span class="dnc-badge dnc-badge-primer">${esc(p.jenis_paket)}</span>
+              <span class="dnc-tier-badge ${kelasBadgeTier(akses)}">${esc(akses)}</span>
+            </div>
+          </td>
+          <td data-label="Durasi">${esc(p.durasi_menit)} menit</td>
+          <td data-label="Jadwal Penutupan">${esc(formatTanggalWaktu(p.jadwal_selesai))}</td>
+          <td data-label="Aksi">
+            ${isPrem
+              ? `<button type="button" class="dnc-btn dnc-btn-upgrade dnc-btn-kecil" data-m1-guest-upgrade="1">Upgrade VIP</button>`
+              : `<button type="button" class="dnc-btn dnc-btn-primer dnc-btn-kecil" data-m1-guest-masuk="1">Masuk untuk Mulai</button>`
+            }
+          </td>
+        </tr>
+      `;
+    }).join('');
+    tbody.querySelectorAll('[data-m1-guest-masuk]').forEach(btn => {
+      btn.addEventListener('click', () => bukaAuthOverlay('masuk'));
+    });
+    tbody.querySelectorAll('[data-m1-guest-upgrade]').forEach(btn => {
+      btn.addEventListener('click', () => bukaAuthOverlay('daftar', { bukaUpgradeSetelahDaftar: true }));
+    });
+  }
+
+  document.getElementById('dnc-m1-grafik1-judul').textContent = 'Distribusi Paket Tryout Aktif';
+  document.getElementById('dnc-m1-grafik1-sub').textContent = 'Perbandingan jumlah paket Gratis dan Premium';
+  document.getElementById('dnc-m1-grafik2-judul').textContent = 'Standar Ambang Batas SKD (Umum)';
+  document.getElementById('dnc-m1-grafik2-sub').textContent = 'Nilai minimal lulus passing grade TWK, TIU, dan TKP';
+
+  await gambarGrafikM1(
+    {
+      type: 'doughnut',
+      data: {
+        labels: ['Gratis', 'Premium'],
+        datasets: [{
+          data: [jmlGratis, jmlPremium],
+          backgroundColor: ['#10B981', '#F59E0B'],
+          borderWidth: 0
+        }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+    },
+    {
+      type: 'bar',
+      data: {
+        labels: ['TWK', 'TIU', 'TKP'],
+        datasets: [{
+          label: 'Passing Grade',
+          data: [pgTwk, pgTiu, pgTkp],
           backgroundColor: ['#4F46E5', '#6366F1', '#10B981'],
           borderRadius: 6
         }]
@@ -4615,14 +4888,27 @@ async function muatMenuM4(paksa = false) {
 
   const user = stateMemori.userAktif;
   if (!stateMemori.sudahDimuat.m4 || paksa) {
-    const [paket, paketSoal, sesiPribadi] = await Promise.all([
-      DB.daftarPaket(),
-      DB.daftarPaketSoal(),
-      DB.daftarSesi(user.id)
-    ]);
-    stateMemori.paketTryout = paket;
-    stateMemori.paketSoal = paketSoal;
-    stateMemori.sesiUjian = sesiPribadi;
+    if (!user) {
+      const [paket, paketSoal] = await Promise.all([
+        DB.daftarPaket().catch(err => {
+          console.warn('Akses publik paket_tryout terbatas:', err?.message || err);
+          return [];
+        }),
+        DB.daftarPaketSoal().catch(() => [])
+      ]);
+      stateMemori.paketTryout = paket;
+      stateMemori.paketSoal = paketSoal;
+      stateMemori.sesiUjian = [];
+    } else {
+      const [paket, paketSoal, sesiPribadi] = await Promise.all([
+        DB.daftarPaket(),
+        DB.daftarPaketSoal(),
+        DB.daftarSesi(user.id)
+      ]);
+      stateMemori.paketTryout = paket;
+      stateMemori.paketSoal = paketSoal;
+      stateMemori.sesiUjian = sesiPribadi;
+    }
     stateMemori.sudahDimuat.m4 = true;
   }
   renderDaftarPaketCAT();
@@ -4640,21 +4926,30 @@ function renderDaftarPaketCAT() {
   }
 
   const user = stateMemori.userAktif;
-  const isPremium = isPesertaPremium(user);
+  const isGuest = !user;
+  const isPremium = !isGuest && isPesertaPremium(user);
 
   wadah.innerHTML = paketAktif.map(p => {
     const jmlSoal = stateMemori.paketSoal.filter(ps => ps.paket_id === p.id).length;
-    const sesiPaket = stateMemori.sesiUjian.filter(s => s.paket_id === p.id && s.status_sesi !== 'Direset');
+    const sesiPaket = isGuest ? [] : stateMemori.sesiUjian.filter(s => s.paket_id === p.id && s.status_sesi !== 'Direset');
     const sesiBerlangsung = sesiPaket.find(s => s.status_sesi === 'Berlangsung');
     const percobaanTerpakai = sesiPaket.length;
     const akses = dapatkanAksesPaket(p);
     const terkunciPremium = akses === 'Premium' && !isPremium;
-    const maksEfektif = maksPercobaanEfektif(p, user);
-    const kuotaGratisTerbatas = !isPremium && Number(p.maksimal_percobaan || 1) > 3;
+    const maksEfektif = isGuest ? Math.min(Math.max(1, Number(p.maksimal_percobaan || 1)), 3) : maksPercobaanEfektif(p, user);
+    const kuotaGratisTerbatas = !isGuest && !isPremium && Number(p.maksimal_percobaan || 1) > 3;
     const dalamJadwal = sekarang >= new Date(p.jadwal_mulai).getTime() && sekarang <= new Date(p.jadwal_selesai).getTime();
 
     let tombolHtml = '';
-    if (sesiBerlangsung) {
+    if (isGuest) {
+      if (!dalamJadwal) {
+        tombolHtml = `<button type="button" class="dnc-btn dnc-btn-sekunder dnc-btn-penuh" disabled>Di Luar Jadwal Pelaksanaan</button>`;
+      } else if (akses === 'Premium') {
+        tombolHtml = `<button type="button" class="dnc-btn dnc-btn-upgrade dnc-btn-penuh" data-guest-upgrade-paket="${esc(p.nama_paket)}">Daftar &amp; Upgrade untuk Mulai</button>`;
+      } else {
+        tombolHtml = `<button type="button" class="dnc-btn dnc-btn-primer dnc-btn-penuh" data-guest-mulai-paket="${esc(p.nama_paket)}">Masuk / Daftar untuk Mulai</button>`;
+      }
+    } else if (sesiBerlangsung) {
       tombolHtml = `<button type="button" class="dnc-btn dnc-btn-peringatan dnc-btn-penuh" data-lanjut-sesi="${esc(sesiBerlangsung.id)}">Lanjutkan Sesi Berlangsung</button>`;
     } else if (terkunciPremium) {
       tombolHtml = `<button type="button" class="dnc-btn dnc-btn-upgrade dnc-btn-penuh" data-upgrade-paket="${esc(p.nama_paket)}" data-upgrade-jenis="premium">Upgrade ke Premium untuk Mulai</button>`;
@@ -4672,6 +4967,9 @@ function renderDaftarPaketCAT() {
       tombolHtml = `<button type="button" class="dnc-btn dnc-btn-primer dnc-btn-penuh" data-mulai-paket="${esc(p.id)}">Mulai Simulasi CAT</button>`;
     }
 
+    const labelJumlahSoal = isGuest && jmlSoal === 0 ? 'Sesuai paket' : `${jmlSoal} soal`;
+    const labelPercobaan = isGuest ? `Maks. ${esc(maksEfektif)}x` : `${percobaanTerpakai}/${esc(maksEfektif)}`;
+
     return `
       <article class="dnc-kartu${terkunciPremium ? ' dnc-paket-terkunci' : ''}" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
         <div>
@@ -4687,8 +4985,8 @@ function renderDaftarPaketCAT() {
           ${terkunciPremium ? `<div class="dnc-paket-terkunci-pita"><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-lock"></use></svg><span>Khusus Peserta Premium</span></div>` : ''}
           <div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12.5px;color:var(--text-muted);">
             <div>Durasi: <strong>${esc(p.durasi_menit)} menit</strong></div>
-            <div>Jumlah Soal: <strong>${jmlSoal} soal</strong></div>
-            <div>Percobaan: <strong>${percobaanTerpakai}/${esc(maksEfektif)}</strong>${kuotaGratisTerbatas ? ' <small>(Gratis)</small>' : ''}</div>
+            <div>Jumlah Soal: <strong>${labelJumlahSoal}</strong></div>
+            <div>Percobaan: <strong>${labelPercobaan}</strong>${kuotaGratisTerbatas ? ' <small>(Gratis)</small>' : ''}</div>
             <div>PG: <strong>${esc(p.batas_twk)}/${esc(p.batas_tiu)}/${esc(p.batas_tkp)}</strong></div>
           </div>
           <div style="margin-top:8px;font-size:12px;color:var(--text-muted);">
@@ -4699,6 +4997,20 @@ function renderDaftarPaketCAT() {
       </article>
     `;
   }).join('');
+
+  wadah.querySelectorAll('[data-guest-mulai-paket]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      bukaAuthOverlay('masuk');
+      tampilkanToast('Masuk atau daftar akun gratis untuk mulai mengerjakan simulasi CAT.', 'info');
+    });
+  });
+
+  wadah.querySelectorAll('[data-guest-upgrade-paket]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      bukaAuthOverlay('daftar', { bukaUpgradeSetelahDaftar: true });
+      tampilkanToast(`Daftar akun gratis terlebih dahulu untuk melanjutkan upgrade paket "${btn.dataset.guestUpgradePaket}".`, 'info');
+    });
+  });
 
   wadah.querySelectorAll('[data-mulai-paket]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -4739,6 +5051,11 @@ function renderDaftarPaketCAT() {
 }
 
 function konfirmasiMulaiCAT(paket) {
+  if (!stateMemori.userAktif) {
+    bukaAuthOverlay('masuk');
+    tampilkanToast('Silakan masuk atau daftar akun gratis terlebih dahulu untuk memulai simulasi CAT.', 'info');
+    return;
+  }
   if (dapatkanAksesPaket(paket) === 'Premium' && !isPesertaPremium(stateMemori.userAktif)) {
     bukaModalUpgradePremium(`Paket Tryout "${paket.nama_paket}" khusus untuk peserta Premium.`);
     return;
@@ -5185,10 +5502,35 @@ let dataPeringkatM6 = [];
 
 function renderPanelKunciM6(wadahId, kontenId, judul, deskripsi, alasanUpgrade) {
   const user = stateMemori.userAktif;
-  const isPengelola = user && (user.role === 'admin' || user.role === 'panitia');
-  const aksesTerbuka = isPengelola || isPesertaPremium(user);
   const kunciEl = document.getElementById(wadahId);
   const kontenEl = document.getElementById(kontenId);
+
+  if (!user) {
+    if (kontenEl) kontenEl.classList.add('dnc-disembunyikan');
+    if (kunciEl) {
+      kunciEl.classList.remove('dnc-disembunyikan');
+      kunciEl.innerHTML = `
+        <div class="dnc-kunci-panel">
+          <div class="dnc-kunci-ikon">
+            <svg class="dnc-ikon"><use href="#icon-lock"></use></svg>
+          </div>
+          <span class="dnc-guest-pill">Perlu Masuk Akun</span>
+          <div class="dnc-kunci-judul">${esc(judul)}</div>
+          <p class="dnc-kunci-teks">Masuk atau daftar akun gratis terlebih dahulu untuk mengakses riwayat, papan peringkat, pembahasan soal, dan sertifikat.</p>
+          <div class="dnc-kunci-aksi">
+            <button type="button" class="dnc-btn dnc-btn-primer" data-m6-guest-masuk="1">Masuk ke Akun</button>
+            <button type="button" class="dnc-btn dnc-btn-sekunder" data-m6-guest-daftar="1">Daftar Gratis</button>
+          </div>
+        </div>
+      `;
+      kunciEl.querySelector('[data-m6-guest-masuk]')?.addEventListener('click', () => bukaAuthOverlay('masuk'));
+      kunciEl.querySelector('[data-m6-guest-daftar]')?.addEventListener('click', () => bukaAuthOverlay('daftar'));
+    }
+    return false;
+  }
+
+  const isPengelola = user.role === 'admin' || user.role === 'panitia';
+  const aksesTerbuka = isPengelola || isPesertaPremium(user);
 
   if (aksesTerbuka) {
     if (kunciEl) {
@@ -5227,6 +5569,13 @@ function renderPanelKunciM6(wadahId, kontenId, judul, deskripsi, alasanUpgrade) 
 
 async function muatMenuM6(paksa = false) {
   const user = stateMemori.userAktif;
+  if (!user) {
+    stateMemori.sudahDimuat.m6 = true;
+    renderRiwayatM6();
+    renderPeringkatM6();
+    isiDropdownSertifikatM6();
+    return;
+  }
   const isPengelola = user.role === 'admin' || user.role === 'panitia';
   const aksesPremiumM6 = isPengelola || isPesertaPremium(user);
 
@@ -5251,6 +5600,33 @@ async function muatMenuM6(paksa = false) {
 
 function renderRiwayatM6() {
   const user = stateMemori.userAktif;
+  if (!user) {
+    const wadahBahas = document.getElementById('m6-detail-pembahasan');
+    if (wadahBahas) {
+      wadahBahas.classList.add('dnc-disembunyikan');
+      wadahBahas.innerHTML = '';
+    }
+    const tbodyGuest = document.getElementById('m6-tbody-riwayat');
+    if (tbodyGuest) {
+      tbodyGuest.innerHTML = `
+        <tr>
+          <td colspan="7" class="dnc-tabel-kosong">
+            <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px 6px;">
+              <span class="dnc-guest-pill">Mode Publik</span>
+              <strong>Masuk atau daftar akun gratis untuk melihat riwayat tryout &amp; pembahasan soal Anda.</strong>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+                <button type="button" class="dnc-btn dnc-btn-primer dnc-btn-kecil" data-m6-riwayat-masuk="1">Masuk ke Akun</button>
+                <button type="button" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" data-m6-riwayat-daftar="1">Daftar Gratis</button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+      tbodyGuest.querySelector('[data-m6-riwayat-masuk]')?.addEventListener('click', () => bukaAuthOverlay('masuk'));
+      tbodyGuest.querySelector('[data-m6-riwayat-daftar]')?.addEventListener('click', () => bukaAuthOverlay('daftar'));
+    }
+    return;
+  }
   const isPengelola = user.role === 'admin' || user.role === 'panitia';
   const aksesPremium = isPengelola || isPesertaPremium(user);
   const sesiSelesai = stateMemori.sesiUjian.filter(s => s.status_sesi === 'Selesai' || s.status_sesi === 'Waktu Habis');
@@ -5311,6 +5687,11 @@ function renderRiwayatM6() {
 
 async function tampilkanPembahasanSesi(sesiId, btn) {
   const user = stateMemori.userAktif;
+  if (!user) {
+    bukaAuthOverlay('masuk');
+    tampilkanToast('Silakan masuk terlebih dahulu untuk membuka pembahasan soal.', 'info');
+    return;
+  }
   const isPengelola = user && (user.role === 'admin' || user.role === 'panitia');
   if (!isPengelola && !isPesertaPremium(user)) {
     bukaModalUpgradePremium('Pembahasan soal & kunci jawaban lengkap khusus untuk Peserta Premium.');
@@ -6185,6 +6566,15 @@ async function prosesGantiKataSandi(e) {
 
 // ===== BLOK: DNC_BOOT =====
 function pasangSemuaEvent() {
+  // Mode Publik (Guest) & Overlay Auth
+  document.getElementById('btn-tutup-auth-overlay')?.addEventListener('click', tutupAuthOverlay);
+  ['btn-guest-masuk-desktop', 'btn-guest-masuk-hp', 'btn-guest-masuk-bar'].forEach(id => {
+    document.getElementById(id)?.addEventListener('click', () => bukaAuthOverlay('masuk'));
+  });
+  ['btn-guest-daftar-desktop', 'btn-guest-daftar-hp', 'btn-guest-daftar-bar'].forEach(id => {
+    document.getElementById(id)?.addEventListener('click', () => bukaAuthOverlay('daftar'));
+  });
+
   // Auth & Login
   document.getElementById('btn-buka-lupa-sandi')?.addEventListener('click', () => {
     const emailLogin = document.getElementById('login-email')?.value.trim() || '';
@@ -6251,8 +6641,15 @@ function pasangSemuaEvent() {
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
-      tutupModal();
-      document.getElementById('dnc-sheet-lainnya').classList.add('dnc-disembunyikan');
+      const modalEl = document.getElementById('dnc-modal');
+      const sheetEl = document.getElementById('dnc-sheet-lainnya');
+      if (modalEl && !modalEl.classList.contains('dnc-disembunyikan')) {
+        tutupModal();
+      } else if (sheetEl && !sheetEl.classList.contains('dnc-disembunyikan')) {
+        sheetEl.classList.add('dnc-disembunyikan');
+      } else if (stateMemori.authOverlayTerbuka) {
+        tutupAuthOverlay();
+      }
     }
   });
 
@@ -6380,7 +6777,12 @@ function pasangSemuaEvent() {
   document.getElementById('m6-sertifikat-sesi').addEventListener('change', e => renderPratinjauSertifikat(e.target.value));
   document.getElementById('btn-m6-cetak-sertifikat').addEventListener('click', () => {
     const user = stateMemori.userAktif;
-    if (user && user.role === 'peserta' && !isPesertaPremium(user)) {
+    if (!user) {
+      bukaAuthOverlay('masuk');
+      tampilkanToast('Silakan masuk terlebih dahulu untuk mencetak sertifikat.', 'info');
+      return;
+    }
+    if (user.role === 'peserta' && !isPesertaPremium(user)) {
       bukaModalUpgradePremium('Cetak Sertifikat & Transkrip Nilai SKD khusus untuk akun Peserta Premium.');
       return;
     }
@@ -6636,7 +7038,6 @@ function pasangSemuaEvent() {
 
   // Hash navigation
   window.addEventListener('hashchange', () => {
-    if (!stateMemori.userAktif) return;
     const target = (location.hash || '').replace('#', '');
     if (target && target !== stateMemori.menuAktif) bukaMenu(target);
   });
@@ -6668,6 +7069,7 @@ async function jalankanAplikasi() {
       }
     }
     if (!adminDipulihkan) {
+      await masukModePublik();
       aturJadwalAutoSyncBMKG();
     }
   } catch (e) {
