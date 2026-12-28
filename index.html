@@ -10,7 +10,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%234F46E5'/%3E%3Ctext x='96' y='114' font-family='sans-serif' font-weight='700' font-size='64' fill='%23FFFFFF' text-anchor='middle'%3ECAT%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css?v=7">
 </head>
-<body>
+<body class="dnc-is-guest">
 
   <!-- ===== BLOK: DNC_SVG_ICONS ===== -->
   <svg class="dnc-disembunyikan" aria-hidden="true">
@@ -126,7 +126,7 @@
   <!-- ===== AKHIR BLOK: DNC_SVG_ICONS ===== -->
 
   <!-- ===== BLOK: DNC_LOGIN ===== -->
-  <main id="dnc-halaman-login" class="dnc-halaman-login">
+  <main id="dnc-halaman-login" class="dnc-halaman-login dnc-disembunyikan">
     <section class="dnc-login-panel-kiri">
       <div class="dnc-merek-login">
         <div class="dnc-logo-kotak">CAT</div>
@@ -183,7 +183,7 @@
               <ul class="dnc-paket-compare-list">
                 <li><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg><span>Semua paket Tryout Gratis &amp; Premium terbuka</span></li>
                 <li><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg><span>Pembahasan lengkap, Peringkat Nasional &amp; Sertifikat</span></li>
-                <li><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg><span>E-Book VIP &amp; Grup Diskusi VIP khusus Premium</span></li>
+                <li><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg><span>Ebook Premium &amp; Tryout Premium khusus Premium</span></li>
                 <li><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg><span>Upgrade langsung dari akun Anda tanpa daftar ulang</span></li>
               </ul>
               <div class="dnc-paket-compare-aksi">
@@ -407,7 +407,7 @@
   <!-- ===== AKHIR BLOK: DNC_LOGIN ===== -->
 
   <!-- ===== BLOK: DNC_APP_SHELL ===== -->
-  <div id="dnc-aplikasi" class="dnc-aplikasi dnc-disembunyikan">
+  <div id="dnc-aplikasi" class="dnc-aplikasi">
     <!-- Sidebar Desktop -->
     <aside class="dnc-sidebar" aria-label="Navigasi Utama">
       <div class="dnc-sidebar-kepala">
@@ -953,7 +953,7 @@
               <div class="dnc-kartu-kepala">
                 <div>
                   <h2 class="dnc-kartu-judul">Pengaturan Barcode QRIS Upgrade Premium</h2>
-                  <p class="dnc-kartu-sub">Peserta mendaftar gratis dan langsung aktif. Barcode QRIS &amp; nominal ini tampil di modal Upgrade Premium saat peserta ingin membuka paket Tryout Premium, Pembahasan, Peringkat, Sertifikat, serta E-Book/Grup VIP.</p>
+                  <p class="dnc-kartu-sub">Peserta mendaftar gratis dan langsung aktif. Barcode QRIS &amp; nominal ini tampil di modal Upgrade Premium saat peserta ingin membuka paket Tryout Premium, Pembahasan, Peringkat, Sertifikat, serta Ebook Premium.</p>
                 </div>
               </div>
               <div class="dnc-qris-admin-grid">
@@ -1070,8 +1070,8 @@
                 </div>
 
                 <div style="margin:16px 0 10px;padding-top:14px;border-top:1px solid var(--border);">
-                  <div class="dnc-kartu-judul" style="font-size:14px;">Fasilitas Peserta (E-Book &amp; Grup Diskusi)</div>
-                  <p class="dnc-kartu-sub">Slot Gratis langsung terbuka bagi seluruh peserta terdaftar; slot VIP terbuka otomatis setelah peserta berstatus Premium.</p>
+                  <div class="dnc-kartu-judul" style="font-size:14px;">Fasilitas Peserta (Gratis &amp; Premium)</div>
+                  <p class="dnc-kartu-sub">Slot Gratis langsung terbuka bagi seluruh peserta terdaftar; slot Ebook Premium &amp; Tryout Premium terbuka otomatis setelah peserta berstatus Premium.</p>
                 </div>
                 <div class="dnc-fasilitas-admin-grid">
                   <div class="dnc-fasilitas-admin-grup">
@@ -1106,31 +1106,31 @@
 
                   <div class="dnc-fasilitas-admin-grup">
                     <div class="dnc-fasilitas-admin-judul">
-                      <span>E-Book VIP</span>
+                      <span>Ebook Premium</span>
                       <span class="dnc-tier-badge dnc-tier-premium">Premium</span>
                     </div>
                     <div class="dnc-grup-form">
-                      <label for="set-ebook-vip-judul" class="dnc-label">Judul E-Book VIP</label>
-                      <input type="text" id="set-ebook-vip-judul" class="dnc-input" placeholder="Contoh: Modul Bedah Soal &amp; Trik SKD VIP">
+                      <label for="set-ebook-vip-judul" class="dnc-label">Judul Ebook Premium</label>
+                      <input type="text" id="set-ebook-vip-judul" class="dnc-input" placeholder="Contoh: Ebook Premium">
                     </div>
                     <div class="dnc-grup-form">
-                      <label for="set-ebook-vip-url" class="dnc-label">Tautan E-Book VIP (Google Drive / PDF)</label>
+                      <label for="set-ebook-vip-url" class="dnc-label">Tautan Ebook Premium (Google Drive / PDF)</label>
                       <input type="url" id="set-ebook-vip-url" class="dnc-input" placeholder="https://drive.google.com/...">
                     </div>
                   </div>
 
                   <div class="dnc-fasilitas-admin-grup">
                     <div class="dnc-fasilitas-admin-judul">
-                      <span>Grup Diskusi VIP</span>
+                      <span>Tryout Premium</span>
                       <span class="dnc-tier-badge dnc-tier-premium">Premium</span>
                     </div>
                     <div class="dnc-grup-form">
-                      <label for="set-grup-vip-judul" class="dnc-label">Nama Grup Diskusi VIP</label>
-                      <input type="text" id="set-grup-vip-judul" class="dnc-input" placeholder="Contoh: Grup Mentoring CPNS VIP">
+                      <label for="set-grup-vip-judul" class="dnc-label">Judul Tryout Premium</label>
+                      <input type="text" id="set-grup-vip-judul" class="dnc-input" placeholder="Contoh: Tryout Premium">
                     </div>
                     <div class="dnc-grup-form">
-                      <label for="set-grup-vip-url" class="dnc-label">Tautan Grup VIP (WhatsApp / Telegram)</label>
-                      <input type="url" id="set-grup-vip-url" class="dnc-input" placeholder="https://chat.whatsapp.com/...">
+                      <label for="set-grup-vip-url" class="dnc-label">Tautan Tryout Premium (Opsional)</label>
+                      <input type="url" id="set-grup-vip-url" class="dnc-input" placeholder="https://... (kosongkan untuk membuka Ruang Ujian CAT)">
                     </div>
                   </div>
                 </div>
@@ -1400,6 +1400,6 @@
   <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
   <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
 
-  <script type="module" src="./app.js?v=8"></script>
+  <script type="module" src="./app.js?v=9"></script>
 </body>
 </html>

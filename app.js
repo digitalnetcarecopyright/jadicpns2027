@@ -431,9 +431,9 @@ const stateMemori = {
     ebook_gratis_url: '',
     grup_gratis_judul: 'Grup Belajar CPNS Gratis',
     grup_gratis_url: '',
-    ebook_vip_judul: 'Modul Bedah Soal & Trik SKD VIP',
+    ebook_vip_judul: 'Ebook Premium',
     ebook_vip_url: '',
-    grup_vip_judul: 'Grup Mentoring CPNS VIP',
+    grup_vip_judul: 'Tryout Premium',
     grup_vip_url: ''
   },
   bukaUpgradeSetelahDaftar: false,
@@ -685,10 +685,10 @@ async function buatMemoriPreview() {
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'ebook_gratis_url', nilai_pengaturan: '', keterangan: 'Tautan E-Book Gratis', diperbarui_pada: kemarin.toISOString() },
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'grup_gratis_judul', nilai_pengaturan: 'Grup Belajar CPNS Gratis', keterangan: 'Nama Grup Diskusi Gratis', diperbarui_pada: kemarin.toISOString() },
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'grup_gratis_url', nilai_pengaturan: '', keterangan: 'Tautan Grup Diskusi Gratis', diperbarui_pada: kemarin.toISOString() },
-      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'ebook_vip_judul', nilai_pengaturan: 'Modul Bedah Soal & Trik SKD VIP', keterangan: 'Judul E-Book VIP', diperbarui_pada: kemarin.toISOString() },
-      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'ebook_vip_url', nilai_pengaturan: '', keterangan: 'Tautan E-Book VIP', diperbarui_pada: kemarin.toISOString() },
-      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'grup_vip_judul', nilai_pengaturan: 'Grup Mentoring CPNS VIP', keterangan: 'Nama Grup Diskusi VIP', diperbarui_pada: kemarin.toISOString() },
-      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'grup_vip_url', nilai_pengaturan: '', keterangan: 'Tautan Grup Diskusi VIP', diperbarui_pada: kemarin.toISOString() }
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'ebook_vip_judul', nilai_pengaturan: 'Ebook Premium', keterangan: 'Judul Ebook Premium', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'ebook_vip_url', nilai_pengaturan: '', keterangan: 'Tautan Ebook Premium', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'grup_vip_judul', nilai_pengaturan: 'Tryout Premium', keterangan: 'Judul Tryout Premium', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'grup_vip_url', nilai_pengaturan: '', keterangan: 'Tautan Tryout Premium', diperbarui_pada: kemarin.toISOString() }
     ]
   };
 }
@@ -706,12 +706,27 @@ async function inisialisasiSupabase() {
   return supabaseClient;
 }
 
+function normalisasiLabelFasilitas() {
+  const s = stateMemori.pengaturan;
+  const ebookLama = ['modul bedah soal & trik skd vip', 'e-book vip', 'ebook vip'];
+  const grupLama = ['grup mentoring cpns vip', 'grup diskusi vip', 'grup vip'];
+  const valEbook = String(s.ebook_vip_judul || '').trim();
+  if (!valEbook || ebookLama.includes(valEbook.toLowerCase())) {
+    s.ebook_vip_judul = 'Ebook Premium';
+  }
+  const valGrup = String(s.grup_vip_judul || '').trim();
+  if (!valGrup || grupLama.includes(valGrup.toLowerCase())) {
+    s.grup_vip_judul = 'Tryout Premium';
+  }
+}
+
 async function muatPengaturanSistem() {
   if (IS_PREVIEW) {
     await inisialisasiSupabase();
     for (const row of memoriPreview.pengaturan_sistem) {
       stateMemori.pengaturan[row.kunci_pengaturan] = row.nilai_pengaturan;
     }
+    normalisasiLabelFasilitas();
     terapkanNamaLembaga();
     return stateMemori.pengaturan;
   }
@@ -722,6 +737,7 @@ async function muatPengaturanSistem() {
       stateMemori.pengaturan[row.kunci_pengaturan] = row.nilai_pengaturan;
     }
   }
+  normalisasiLabelFasilitas();
   terapkanNamaLembaga();
   return stateMemori.pengaturan;
 }
@@ -3113,7 +3129,7 @@ async function prosesKeluar() {
     try { await supabaseClient.auth.signOut(); } catch (_) {}
   }
   document.getElementById('form-login')?.reset();
-  location.hash = '';
+  bersihkanHashUrl();
   alihkanTabAuth('masuk');
   await muatCuacaBMKG();
   await masukModePublik();
@@ -3193,6 +3209,16 @@ function renderNavigasi() {
   });
 }
 
+function bersihkanHashUrl() {
+  try {
+    if (location.hash) {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  } catch (_) {
+    if (location.hash) location.hash = '';
+  }
+}
+
 async function bukaMenu(menuId) {
   const user = stateMemori.userAktif;
   const diizinkan = menuUntukRole(user ? user.role : 'guest');
@@ -3200,7 +3226,11 @@ async function bukaMenu(menuId) {
     menuId = 'dnc-m1';
   }
   stateMemori.menuAktif = menuId;
-  location.hash = menuId;
+  if (menuId === 'dnc-m1') {
+    bersihkanHashUrl();
+  } else if (location.hash !== `#${menuId}`) {
+    location.hash = menuId;
+  }
 
   document.querySelectorAll('.dnc-seksi').forEach(sec => {
     sec.classList.toggle('dnc-disembunyikan', sec.id !== `sec-${menuId}`);
@@ -3323,7 +3353,7 @@ async function bukaModalUpgradePremium(alasan = '') {
         <div class="dnc-modal-upgrade-meta">
           <div><strong>Instruksi:</strong> ${esc(s.qris_instruksi || 'Scan QRIS sesuai nominal, kirim bukti transfer ke WhatsApp Admin, lalu klik Saya Sudah Transfer.')}</div>
           ${waNorm ? `<div><strong>WhatsApp Admin:</strong> ${esc(formatTampilNomorWa(waNorm))}</div>` : ''}
-          <div><strong>Keuntungan Premium:</strong> Semua Paket Tryout Premium, Pembahasan Lengkap, Peringkat Nasional, Sertifikat Resmi, E-Book VIP &amp; Grup Diskusi VIP.</div>
+          <div><strong>Keuntungan Premium:</strong> Semua Paket Tryout Premium, Pembahasan Lengkap, Peringkat Nasional, Sertifikat Resmi, Ebook Premium &amp; Tryout Premium.</div>
         </div>
 
         <div class="dnc-grup-form" style="margin-bottom:0;">
@@ -3624,7 +3654,7 @@ async function renderDashboardPeserta(semuaRank) {
               <span class="dnc-tier-badge dnc-tier-premium">Akun Premium Aktif</span>
               <span class="dnc-banner-upgrade-judul">Seluruh Fitur SKD CPNS Terbuka Penuh</span>
             </div>
-            <div class="dnc-banner-upgrade-sub">Anda dapat mengakses semua paket Tryout Gratis &amp; Premium, Pembahasan soal, Peringkat Nasional, Sertifikat, serta E-Book &amp; Grup VIP.</div>
+            <div class="dnc-banner-upgrade-sub">Anda dapat mengakses semua paket Tryout Gratis &amp; Premium, Pembahasan soal, Peringkat Nasional, Sertifikat, serta Ebook Premium &amp; Tryout Premium.</div>
           </div>
         </div>
       `;
@@ -3665,9 +3695,9 @@ async function renderDashboardPeserta(semuaRank) {
           <div class="dnc-banner-upgrade-konten">
             <div class="dnc-banner-upgrade-baris">
               <span class="dnc-tier-badge dnc-tier-gratis">Paket Gratis</span>
-              <span class="dnc-banner-upgrade-judul">Buka Akses Penuh Tryout, Pembahasan, Peringkat &amp; Fasilitas VIP</span>
+              <span class="dnc-banner-upgrade-judul">Buka Akses Penuh Tryout, Pembahasan, Peringkat &amp; Fasilitas Premium</span>
             </div>
-            <div class="dnc-banner-upgrade-sub">Upgrade ke Premium${nominalPrem > 0 ? ` hanya ${esc(formatRupiah(nominalPrem))}` : ' via QRIS'} tanpa daftar ulang untuk membuka semua paket soal, pembahasan, sertifikat, E-Book VIP, dan Grup VIP.</div>
+            <div class="dnc-banner-upgrade-sub">Upgrade ke Premium${nominalPrem > 0 ? ` hanya ${esc(formatRupiah(nominalPrem))}` : ' via QRIS'} tanpa daftar ulang untuk membuka semua paket soal, pembahasan, sertifikat, Ebook Premium, dan Tryout Premium.</div>
           </div>
           <div class="dnc-banner-upgrade-aksi">
             <button type="button" id="btn-m1-buka-upgrade" class="dnc-btn dnc-btn-upgrade">Upgrade ke Premium</button>
@@ -3705,19 +3735,20 @@ async function renderDashboardPeserta(semuaRank) {
         id: 'ebook-vip',
         vip: true,
         ikon: '#icon-star',
-        judul: s.ebook_vip_judul || 'Modul Bedah Soal & Trik SKD VIP',
-        desc: 'Bank rumus cepat, strategi manajemen waktu & bedah soal HOTS.',
+        judul: s.ebook_vip_judul || 'Ebook Premium',
+        desc: 'Kumpulan ebook materi & bank soal pilihan khusus peserta Premium.',
         url: sanitasiUrlEksternal(s.ebook_vip_url),
-        teksBtn: 'Buka E-Book VIP'
+        teksBtn: 'Buka Ebook Premium'
       },
       {
         id: 'grup-vip',
         vip: true,
-        ikon: '#icon-users',
-        judul: s.grup_vip_judul || 'Grup Mentoring CPNS VIP',
-        desc: 'Grup eksklusif pembahasan intensif khusus peserta Premium.',
+        ikon: '#icon-cat',
+        judul: s.grup_vip_judul || 'Tryout Premium',
+        desc: 'Paket simulasi CAT SKD CPNS premium lengkap dengan pembahasan dan peringkat.',
         url: sanitasiUrlEksternal(s.grup_vip_url),
-        teksBtn: 'Gabung Grup VIP'
+        aksiMenu: 'dnc-m4',
+        teksBtn: 'Buka Tryout Premium'
       }
     ];
 
@@ -3739,6 +3770,8 @@ async function renderDashboardPeserta(semuaRank) {
               aksiHtml = `<button type="button" class="dnc-btn dnc-btn-upgrade dnc-btn-kecil" data-upgrade-fasilitas="${esc(f.judul)}">Upgrade untuk Buka</button>`;
             } else if (f.url) {
               aksiHtml = `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" class="dnc-btn ${f.vip ? 'dnc-btn-primer' : 'dnc-btn-aksen'} dnc-btn-kecil">${esc(f.teksBtn)}</a>`;
+            } else if (f.aksiMenu) {
+              aksiHtml = `<button type="button" class="dnc-btn dnc-btn-primer dnc-btn-kecil" data-buka-menu-fasilitas="${esc(f.aksiMenu)}">${esc(f.teksBtn)}</button>`;
             } else {
               aksiHtml = `<button type="button" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" disabled>Tautan Belum Diatur Admin</button>`;
             }
@@ -3764,6 +3797,9 @@ async function renderDashboardPeserta(semuaRank) {
       btn.addEventListener('click', () => {
         bukaModalUpgradePremium(`Fasilitas "${btn.dataset.upgradeFasilitas}" khusus peserta Premium. Upgrade akun Anda via QRIS untuk langsung membukanya.`);
       });
+    });
+    slotFasilitas.querySelectorAll('[data-buka-menu-fasilitas]').forEach(btn => {
+      btn.addEventListener('click', () => bukaMenu(btn.dataset.bukaMenuFasilitas));
     });
   }
 
@@ -3934,15 +3970,15 @@ async function renderDashboardPublik() {
       },
       {
         vip: true,
-        judul: s.ebook_vip_judul || 'Modul Bedah Soal & Trik SKD VIP',
-        desc: 'Bank rumus cepat, strategi manajemen waktu & bedah soal HOTS.',
-        teksBtn: 'Daftar & Upgrade VIP'
+        judul: s.ebook_vip_judul || 'Ebook Premium',
+        desc: 'Kumpulan ebook materi & bank soal pilihan khusus peserta Premium.',
+        teksBtn: 'Daftar & Upgrade Premium'
       },
       {
         vip: true,
-        judul: s.grup_vip_judul || 'Grup Mentoring CPNS VIP',
-        desc: 'Grup eksklusif pembahasan intensif khusus peserta Premium.',
-        teksBtn: 'Daftar & Upgrade VIP'
+        judul: s.grup_vip_judul || 'Tryout Premium',
+        desc: 'Paket simulasi CAT SKD CPNS premium lengkap dengan pembahasan dan peringkat.',
+        teksBtn: 'Daftar & Upgrade Premium'
       }
     ];
 
@@ -4029,7 +4065,7 @@ async function renderDashboardPublik() {
           <td data-label="Jadwal Penutupan">${esc(formatTanggalWaktu(p.jadwal_selesai))}</td>
           <td data-label="Aksi">
             ${isPrem
-              ? `<button type="button" class="dnc-btn dnc-btn-upgrade dnc-btn-kecil" data-m1-guest-upgrade="1">Upgrade VIP</button>`
+              ? `<button type="button" class="dnc-btn dnc-btn-upgrade dnc-btn-kecil" data-m1-guest-upgrade="1">Upgrade Premium</button>`
               : `<button type="button" class="dnc-btn dnc-btn-primer dnc-btn-kecil" data-m1-guest-masuk="1">Masuk untuk Mulai</button>`
             }
           </td>
@@ -6081,8 +6117,8 @@ function renderTabelPenggunaM7() {
       if (!u) return;
       const judul = targetTier === 'Premium' ? 'Aktifkan Tier Premium?' : 'Turunkan ke Tier Gratis?';
       const pesan = targetTier === 'Premium'
-        ? `Ubah tier akun ${u.nama_lengkap} (${u.email}) menjadi Peserta Premium? Seluruh paket Premium, Pembahasan, Peringkat, Sertifikat, dan Fasilitas VIP akan langsung terbuka.`
-        : `Turunkan tier akun ${u.nama_lengkap} (${u.email}) kembali menjadi Peserta Gratis? Akses paket Premium, Pembahasan, Peringkat, Sertifikat, dan Fasilitas VIP akan terkunci kembali.`;
+        ? `Ubah tier akun ${u.nama_lengkap} (${u.email}) menjadi Peserta Premium? Seluruh paket Premium, Pembahasan, Peringkat, Sertifikat, dan Fasilitas Premium akan langsung terbuka.`
+        : `Turunkan tier akun ${u.nama_lengkap} (${u.email}) kembali menjadi Peserta Gratis? Akses paket Premium, Pembahasan, Peringkat, Sertifikat, dan Fasilitas Premium akan terkunci kembali.`;
       const ya = await konfirmasiAksi(judul, pesan, targetTier === 'Premium' ? 'Ya, Jadikan Premium' : 'Ya, Turunkan ke Gratis');
       if (!ya) return;
       await denganLoading(btn, 'Menyimpan...', async () => {
@@ -6178,7 +6214,7 @@ function bukaModalFormPengguna(dataEdit = null) {
           <label for="fusr-tier" class="dnc-label">Tier Akses Peserta</label>
           <select id="fusr-tier" class="dnc-select">
             <option value="Gratis" ${tierAwal === 'Gratis' ? 'selected' : ''}>Gratis (Paket Gratis maks. 3x, E-Book &amp; Grup Gratis)</option>
-            <option value="Premium" ${tierAwal === 'Premium' ? 'selected' : ''}>Premium (Akses Penuh Semua Paket, Pembahasan, Peringkat, Sertifikat &amp; VIP)</option>
+            <option value="Premium" ${tierAwal === 'Premium' ? 'selected' : ''}>Premium (Akses Penuh Semua Paket, Pembahasan, Peringkat, Sertifikat &amp; Fasilitas Premium)</option>
           </select>
         </div>
         <div class="dnc-form-grid-2">
@@ -6332,9 +6368,9 @@ function isiFormPengaturanM7(muatDropdownWilayah = true) {
     ['set-ebook-gratis-url', s.ebook_gratis_url || ''],
     ['set-grup-gratis-judul', s.grup_gratis_judul || 'Grup Belajar CPNS Gratis'],
     ['set-grup-gratis-url', s.grup_gratis_url || ''],
-    ['set-ebook-vip-judul', s.ebook_vip_judul || 'Modul Bedah Soal & Trik SKD VIP'],
+    ['set-ebook-vip-judul', s.ebook_vip_judul || 'Ebook Premium'],
     ['set-ebook-vip-url', s.ebook_vip_url || ''],
-    ['set-grup-vip-judul', s.grup_vip_judul || 'Grup Mentoring CPNS VIP'],
+    ['set-grup-vip-judul', s.grup_vip_judul || 'Tryout Premium'],
     ['set-grup-vip-url', s.grup_vip_url || '']
   ];
   for (const [idEl, val] of petaFasilitas) {
@@ -6498,7 +6534,7 @@ async function muatMenuM8() {
         <div style="font-size:12.5px;color:var(--text-muted);line-height:1.45;">
           ${sedangMenunggu
             ? 'Setelah Admin mengonfirmasi pembayaran QRIS Anda, klik tombol di bawah untuk memeriksa status aktivasi secara langsung.'
-            : 'Buka seluruh paket Tryout Premium, Pembahasan soal lengkap, Papan Peringkat Nasional, Sertifikat SKD, serta E-Book &amp; Grup Diskusi VIP.'}
+            : 'Buka seluruh paket Tryout Premium, Pembahasan soal lengkap, Papan Peringkat Nasional, Sertifikat SKD, serta Ebook Premium &amp; Tryout Premium.'}
         </div>
         <div>
           <button type="button" id="btn-m8-upgrade-premium" class="dnc-btn dnc-btn-upgrade dnc-btn-penuh">
@@ -6508,7 +6544,7 @@ async function muatMenuM8() {
       </div>` : ''}
       ${isPeserta && tier === 'Premium' ? `
       <div style="margin-top:14px;padding:12px 14px;border-radius:var(--radius-sm);background:var(--accent-soft);border:1px solid #A7F3D0;font-size:12.5px;color:#065F46;line-height:1.45;">
-        <strong>Status Premium Aktif:</strong> Seluruh paket Tryout, Pembahasan lengkap, Papan Peringkat Nasional, Sertifikat SKD, E-Book VIP, dan Grup Diskusi VIP sudah terbuka di akun Anda.
+        <strong>Status Premium Aktif:</strong> Seluruh paket Tryout, Pembahasan lengkap, Papan Peringkat Nasional, Sertifikat SKD, Ebook Premium, dan Tryout Premium sudah terbuka di akun Anda.
       </div>` : ''}
     `;
 
@@ -6867,8 +6903,8 @@ function pasangSemuaEvent() {
     const daftarUrlFasilitas = [
       ['Tautan E-Book Gratis', 'set-ebook-gratis-url'],
       ['Tautan Grup Gratis', 'set-grup-gratis-url'],
-      ['Tautan E-Book VIP', 'set-ebook-vip-url'],
-      ['Tautan Grup VIP', 'set-grup-vip-url']
+      ['Tautan Ebook Premium', 'set-ebook-vip-url'],
+      ['Tautan Tryout Premium', 'set-grup-vip-url']
     ];
     for (const [labelUrl, idUrl] of daftarUrlFasilitas) {
       const mentah = (document.getElementById(idUrl)?.value || '').trim();
@@ -6893,9 +6929,9 @@ function pasangSemuaEvent() {
         ebook_gratis_url: sanitasiUrlEksternal(document.getElementById('set-ebook-gratis-url')?.value || ''),
         grup_gratis_judul: (document.getElementById('set-grup-gratis-judul')?.value || '').trim() || 'Grup Belajar CPNS Gratis',
         grup_gratis_url: sanitasiUrlEksternal(document.getElementById('set-grup-gratis-url')?.value || ''),
-        ebook_vip_judul: (document.getElementById('set-ebook-vip-judul')?.value || '').trim() || 'Modul Bedah Soal & Trik SKD VIP',
+        ebook_vip_judul: (document.getElementById('set-ebook-vip-judul')?.value || '').trim() || 'Ebook Premium',
         ebook_vip_url: sanitasiUrlEksternal(document.getElementById('set-ebook-vip-url')?.value || ''),
-        grup_vip_judul: (document.getElementById('set-grup-vip-judul')?.value || '').trim() || 'Grup Mentoring CPNS VIP',
+        grup_vip_judul: (document.getElementById('set-grup-vip-judul')?.value || '').trim() || 'Tryout Premium',
         grup_vip_url: sanitasiUrlEksternal(document.getElementById('set-grup-vip-url')?.value || '')
       });
       stateMemori.sudahDimuat.m1 = false;
@@ -7038,8 +7074,8 @@ function pasangSemuaEvent() {
 
   // Hash navigation
   window.addEventListener('hashchange', () => {
-    const target = (location.hash || '').replace('#', '');
-    if (target && target !== stateMemori.menuAktif) bukaMenu(target);
+    const target = (location.hash || '').replace('#', '') || 'dnc-m1';
+    if (target !== stateMemori.menuAktif) bukaMenu(target);
   });
 }
 
