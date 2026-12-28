@@ -1453,9 +1453,25 @@ async function sinkronkanCuaca38Provinsi({ pemicu = 'Manual', jadwalJam = '', ta
         throw new Error(`Gagal menyimpan riwayat BMKG (${terjemahkanErrorPg(errRiw)}). Pastikan migrasi SQL BMKG 38 provinsi sudah dijalankan.`);
       }
 
-      for (let i = 0; i < barisSiapSimpan.length; i += 100) {
-        const chunk = barisSiapSimpan.slice(i, i + 100);
-        const { error: errIns } = await sb.from('prakiraan_cuaca').insert(chunk);
+      // Pastikan dalam 1 batch payload tidak ada duplikat (kode_wilayah_adm4, tanggal_prakiraan, slot_waktu)
+      const dedupedAll = Array.from(
+        new Map(
+          barisSiapSimpan.map((item) => [
+            `${item.kode_wilayah_adm4}|${item.tanggal_prakiraan}|${item.slot_waktu}`,
+            item
+          ])
+        ).values()
+      );
+
+      for (let i = 0; i < dedupedAll.length; i += 100) {
+        const chunk = dedupedAll.slice(i, i + 100);
+        const { error: errIns } = await sb
+          .from('prakiraan_cuaca')
+          .upsert(chunk, {
+            onConflict: 'kode_wilayah_adm4,tanggal_prakiraan,slot_waktu',
+            ignoreDuplicates: false
+          })
+          .select();
         if (errIns) {
           await sb.from('riwayat_tarik_bmkg').delete().eq('id', riwayatId);
           throw new Error(`Gagal menyimpan data prakiraan 38 provinsi (${terjemahkanErrorPg(errIns)}).`);
@@ -1534,7 +1550,23 @@ async function sinkronkanCuacaBMKGManual(adm4) {
   const { error: errRiw } = await sb.from('riwayat_tarik_bmkg').insert([recordRiwayat]);
   if (errRiw) throw new Error(terjemahkanErrorPg(errRiw));
 
-  const { error: errIns } = await sb.from('prakiraan_cuaca').insert(barisSiap);
+  // Pastikan dalam 1 batch payload tidak ada duplikat (kode_wilayah_adm4, tanggal_prakiraan, slot_waktu)
+  const dedupedRows = Array.from(
+    new Map(
+      barisSiap.map((item) => [
+        `${item.kode_wilayah_adm4}|${item.tanggal_prakiraan}|${item.slot_waktu}`,
+        item
+      ])
+    ).values()
+  );
+
+  const { error: errIns } = await sb
+    .from('prakiraan_cuaca')
+    .upsert(dedupedRows, {
+      onConflict: 'kode_wilayah_adm4,tanggal_prakiraan,slot_waktu',
+      ignoreDuplicates: false
+    })
+    .select();
   if (errIns) {
     await sb.from('riwayat_tarik_bmkg').delete().eq('id', riwayatId);
     throw new Error(terjemahkanErrorPg(errIns));
