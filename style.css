@@ -84,6 +84,7 @@ a { color: var(--primary); text-decoration: none; }
   cursor: pointer;
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.1s ease;
   white-space: nowrap;
+  text-decoration: none;
 }
 .dnc-btn:active:not(:disabled) { transform: translateY(1px); }
 .dnc-btn:disabled { opacity: 0.6; cursor: not-allowed; }
@@ -431,13 +432,66 @@ a { color: var(--primary); text-decoration: none; }
   align-items: center;
   gap: 8px;
 }
+.dnc-cuaca-aksi-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.dnc-cuaca-btn-lokasi {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(79, 70, 229, 0.28);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.dnc-cuaca-btn-lokasi:hover:not(:disabled) {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #FFFFFF;
+}
+.dnc-cuaca-btn-lokasi:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.dnc-cuaca-select-prov {
+  flex: 1;
+  min-width: 150px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: #FFFFFF;
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.dnc-cuaca-select-prov:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+}
 .dnc-cuaca-kaki {
   margin-top: 8px;
   font-size: 11px;
   color: var(--text-muted);
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
 }
 
 .dnc-login-panel-kanan {
@@ -1646,14 +1700,41 @@ a { color: var(--primary); text-decoration: none; }
   flex-wrap: wrap;
 }
 .dnc-qris-wa-nomor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
-  color: #064E3B;
+  color: #065F46;
   background: #FFFFFF;
   border: 1px solid #A7F3D0;
   border-radius: 6px;
-  padding: 4px 10px;
+  padding: 5px 10px;
+  text-decoration: none;
+  word-break: break-all;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.dnc-qris-wa-nomor:hover {
+  background: #ECFDF5;
+  border-color: #16A34A;
+  color: #15803D;
+  text-decoration: underline;
+}
+.dnc-wa-link-langsung {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #15803D;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+}
+.dnc-wa-link-langsung:hover {
+  color: #166534;
 }
 .dnc-btn-wa {
   background: #16A34A;
@@ -2206,6 +2287,9 @@ body.dnc-auth-terbuka { overflow: hidden; }
   .dnc-login-hero h1 { font-size: 20px; margin-bottom: 6px; }
   .dnc-login-hero p { font-size: 13px; margin-bottom: 12px; }
   .dnc-login-poin-list { display: none; }
+  .dnc-cuaca-kepala { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .dnc-cuaca-aksi-bar { flex-direction: column; align-items: stretch; gap: 8px; }
+  .dnc-cuaca-btn-lokasi, .dnc-cuaca-select-prov { width: 100%; min-height: 44px; font-size: 13px; }
   .dnc-cuaca-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .dnc-login-panel-kanan { padding: 20px 16px 12px; }
 
@@ -2416,7 +2500,8 @@ body.dnc-auth-terbuka { overflow: hidden; }
   .dnc-btn-tautan { min-height: 44px; padding: 0 6px; }
   .dnc-form-wilayah-daftar { grid-template-columns: 1fr; gap: 0; }
   .dnc-qris-wa-baris { flex-direction: column; align-items: stretch; }
-  .dnc-qris-wa-nomor { text-align: center; }
+  .dnc-qris-wa-nomor { text-align: center; min-height: 44px; width: 100%; }
+  .dnc-wa-link-langsung { padding: 4px 0; }
   .dnc-qris-wa-wajib .dnc-btn { width: 100%; min-height: 44px; }
   .dnc-bmkg-jadwal-bar { flex-direction: column; align-items: stretch; }
   .dnc-bmkg-jadwal-bar .dnc-btn { width: 100%; min-height: 44px; }

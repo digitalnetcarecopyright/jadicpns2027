@@ -8,7 +8,7 @@
   <meta name="description" content="Sistem Tryout CAT CPNS - Platform Simulasi SKD TWK, TIU, dan TKP DigitalNetCare">
   <title>Sistem Tryout CAT CPNS</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%234F46E5'/%3E%3Ctext x='96' y='114' font-family='sans-serif' font-weight='700' font-size='64' fill='%23FFFFFF' text-anchor='middle'%3ECAT%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css?v=7">
+  <link rel="stylesheet" href="./style.css?v=8">
 </head>
 <body class="dnc-is-guest">
 
@@ -121,6 +121,10 @@
       <symbol id="icon-star" viewBox="0 0 24 24">
         <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
       </symbol>
+      <symbol id="icon-map-pin" viewBox="0 0 24 24">
+        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+        <circle cx="12" cy="10" r="3"></circle>
+      </symbol>
     </defs>
   </svg>
   <!-- ===== AKHIR BLOK: DNC_SVG_ICONS ===== -->
@@ -200,7 +204,16 @@
             <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-cloud"></use></svg>
             <span>Info Cuaca BMKG</span>
           </div>
-          <span class="dnc-cuaca-wilayah" id="dnc-cuaca-wilayah">Memuat wilayah...</span>
+          <span class="dnc-cuaca-wilayah" id="dnc-cuaca-wilayah">Mendeteksi lokasi...</span>
+        </div>
+        <div class="dnc-cuaca-aksi-bar">
+          <button type="button" id="btn-cuaca-deteksi-lokasi" class="dnc-cuaca-btn-lokasi">
+            <svg class="dnc-ikon dnc-ikon-sm" aria-hidden="true"><use href="#icon-map-pin"></use></svg>
+            <span>Deteksi Lokasi Saya</span>
+          </button>
+          <select id="dnc-cuaca-pilih-prov" class="dnc-cuaca-select-prov" aria-label="Pilih provinsi prakiraan cuaca">
+            <option value="">Deteksi otomatis lokasi...</option>
+          </select>
         </div>
         <div id="dnc-widget-cuaca-isi" class="dnc-cuaca-grid">
           <div class="dnc-cuaca-kartu">
@@ -213,7 +226,7 @@
           </div>
         </div>
         <div class="dnc-cuaca-kaki">
-          <span>Sumber: Data Publik BMKG</span>
+          <span id="dnc-cuaca-sumber-lokasi">Sumber: Data Publik BMKG</span>
           <span id="dnc-cuaca-sinkron">-</span>
         </div>
       </div>
@@ -383,8 +396,8 @@
             <div class="dnc-qris-wa-judul">Wajib Kirim Bukti Pembayaran via WhatsApp Admin</div>
             <p class="dnc-qris-wa-teks">Setelah menyelesaikan transfer QRIS, wajib kirim bukti pembayaran beserta nama &amp; kode referensi ke WhatsApp Admin berikut agar akun segera diaktifkan:</p>
             <div class="dnc-qris-wa-baris">
-              <span id="qris-wa-nomor-tampil" class="dnc-qris-wa-nomor">-</span>
-              <button type="button" id="btn-qris-kirim-wa" class="dnc-btn dnc-btn-wa dnc-btn-kecil">Kirim Bukti via WhatsApp</button>
+              <a id="qris-wa-nomor-tampil" class="dnc-qris-wa-nomor" href="#" target="_blank" rel="noopener noreferrer">-</a>
+              <a id="btn-qris-kirim-wa" class="dnc-btn dnc-btn-wa dnc-btn-kecil" href="#" target="_blank" rel="noopener noreferrer">Kirim Bukti via WhatsApp</a>
             </div>
           </div>
 
@@ -1400,6 +1413,6 @@
   <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
   <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
 
-  <script type="module" src="./app.js?v=9"></script>
+  <script type="module" src="./app.js?v=10"></script>
 </body>
 </html>

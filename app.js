@@ -178,6 +178,14 @@ function formatTampilNomorWa(nomorRaw) {
   return '+' + norm.replace(/^62/, '62 ').replace(/(\d{3})(\d{4})(\d+)/, '$1-$2-$3');
 }
 
+function buatUrlWhatsapp(nomorRaw, pesan = '') {
+  const norm = normalisasiNomorWa(nomorRaw);
+  if (!norm) return '';
+  const base = `https://wa.me/${norm}`;
+  const teksPesan = String(pesan || '').trim();
+  return teksPesan ? `${base}?text=${encodeURIComponent(teksPesan)}` : base;
+}
+
 function cariPresetProvinsi(kodeProv) {
   const k = String(kodeProv || '').trim().slice(0, 2);
   if (!k) return null;
@@ -212,6 +220,20 @@ function isiDropdownProvinsiDaftar(nilaiTerpilih = '') {
     daftar.map(p => `<option value="${esc(p.p)}">${esc(p.pn)}</option>`).join('');
   if (nilaiTerpilih && daftar.some(p => p.p === nilaiTerpilih)) {
     sel.value = nilaiTerpilih;
+  }
+}
+
+function isiDropdownProvinsiCuacaLogin(nilaiTerpilih = '') {
+  const sel = document.getElementById('dnc-cuaca-pilih-prov');
+  if (!sel) return;
+  const daftar = [...PRESET_WILAYAH_BMKG].sort((a, b) => a.pn.localeCompare(b.pn, 'id'));
+  if (sel.options.length <= 1) {
+    sel.innerHTML = `<option value="">Deteksi otomatis lokasi...</option>` +
+      daftar.map(p => `<option value="${esc(p.p)}">${esc(p.pn)}</option>`).join('');
+  }
+  const kode = String(nilaiTerpilih || '').trim().slice(0, 2);
+  if (kode && daftar.some(p => p.p === kode)) {
+    sel.value = kode;
   }
 }
 
@@ -440,6 +462,9 @@ const stateMemori = {
   pendaftaranPending: null,
   qrisDraftDataUrl: undefined,
   cuaca: [],
+  lokasiCuacaLogin: { kode_provinsi: '', nama_provinsi: '', sumber: '' },
+  deteksiLokasiSedangJalan: false,
+  deteksiLokasiAutoSudah: false,
   bmkgRiwayat: [],
   bmkgRiwayatDipilih: new Set(),
   bmkgTimer: null,
@@ -815,22 +840,210 @@ function ambilBarisCuacaUntukProvinsi(daftar, kodeProvTarget = '') {
   return daftar;
 }
 
+function cariProvinsiTerdekatDariKoordinat(lat, lng) {
+  const latNum = Number(lat);
+  const lngNum = Number(lng);
+  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return null;
+  const keRad = deg => (deg * Math.PI) / 180;
+  let terbaik = null;
+  for (const [kode, [pLat, pLng]] of Object.entries(KOORDINAT_PROVINSI_BMKG)) {
+    const dLat = keRad(pLat - latNum);
+    const dLng = keRad(pLng - lngNum);
+    const a = Math.sin(dLat / 2) ** 2 +
+      Math.cos(keRad(latNum)) * Math.cos(keRad(pLat)) * Math.sin(dLng / 2) ** 2;
+    const jarakKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    if (!terbaik || jarakKm < terbaik.jarak_km) {
+      const preset = cariPresetProvinsi(kode);
+      terbaik = {
+        kode_provinsi: kode,
+        nama_provinsi: preset?.pn || kode,
+        jarak_km: Math.round(jarakKm)
+      };
+    }
+  }
+  return terbaik;
+}
+
+function mintaKoordinatGeolocation(timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      reject(new Error('Browser tidak mendukung deteksi lokasi perangkat.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      err => reject(err || new Error('Izin lokasi tidak diberikan.')),
+      { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 300000 }
+    );
+  });
+}
+
+async function deteksiKoordinatViaIp() {
+  const endpointDaftar = [
+    {
+      url: 'https://get.geojs.io/v1/ip/geo.json',
+      ambil: d => ({ lat: Number(d?.latitude), lng: Number(d?.longitude), negara: String(d?.country_code || '').toUpperCase() })
+    },
+    {
+      url: 'https://ipwho.is/',
+      ambil: d => ({ lat: Number(d?.latitude), lng: Number(d?.longitude), negara: String(d?.country_code || '').toUpperCase() })
+    }
+  ];
+  for (const ep of endpointDaftar) {
+    try {
+      const res = await fetchJsonDenganTimeout(ep.url, 4500);
+      const parsed = ep.ambil(res);
+      if (Number.isFinite(parsed.lat) && Number.isFinite(parsed.lng)) {
+        return parsed;
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
+async function deteksiLokasiCuacaPerangkat(manual = false) {
+  if (stateMemori.deteksiLokasiSedangJalan) return null;
+  const btn = document.getElementById('btn-cuaca-deteksi-lokasi');
+  const elSumber = document.getElementById('dnc-cuaca-sumber-lokasi');
+
+  if (!manual) {
+    if (stateMemori.deteksiLokasiAutoSudah) return stateMemori.lokasiCuacaLogin;
+    stateMemori.deteksiLokasiAutoSudah = true;
+    const kodeAkun = String(stateMemori.userAktif?.kode_provinsi || '').trim().slice(0, 2);
+    const prefLokal = bacaProvinsiTerakhirLokal();
+    if (kodeAkun) {
+      const namaAkun = stateMemori.userAktif?.asal_provinsi || cariPresetProvinsi(kodeAkun)?.pn || '';
+      stateMemori.lokasiCuacaLogin = { kode_provinsi: kodeAkun, nama_provinsi: namaAkun, sumber: 'Domisili Akun' };
+      renderWidgetCuacaLogin(kodeAkun);
+      return stateMemori.lokasiCuacaLogin;
+    }
+    if (prefLokal?.kode_provinsi) {
+      stateMemori.lokasiCuacaLogin = {
+        kode_provinsi: prefLokal.kode_provinsi,
+        nama_provinsi: prefLokal.asal_provinsi || cariPresetProvinsi(prefLokal.kode_provinsi)?.pn || '',
+        sumber: 'Lokasi Tersimpan'
+      };
+      renderWidgetCuacaLogin(prefLokal.kode_provinsi);
+      return stateMemori.lokasiCuacaLogin;
+    }
+  }
+
+  stateMemori.deteksiLokasiSedangJalan = true;
+  const labelAsli = btn ? btn.innerHTML : '';
+  if (btn && manual) {
+    btn.disabled = true;
+    btn.innerHTML = `<svg class="dnc-ikon dnc-ikon-sm" aria-hidden="true"><use href="#icon-map-pin"></use></svg><span>Mendeteksi...</span>`;
+  }
+  if (elSumber && manual) elSumber.textContent = 'Mendeteksi lokasi perangkat...';
+
+  try {
+    let hasil = null;
+    let sumber = '';
+
+    let izinGpsDiizinkan = false;
+    if (!manual && navigator.permissions?.query) {
+      try {
+        const perm = await navigator.permissions.query({ name: 'geolocation' });
+        izinGpsDiizinkan = perm.state === 'granted';
+      } catch (_) {}
+    }
+
+    if (manual || izinGpsDiizinkan) {
+      try {
+        const koor = await mintaKoordinatGeolocation(8000);
+        const terdekat = cariProvinsiTerdekatDariKoordinat(koor.lat, koor.lng);
+        if (terdekat) {
+          hasil = terdekat;
+          sumber = 'GPS Perangkat';
+        }
+      } catch (_) {}
+    }
+
+    if (!hasil) {
+      const koorIp = await deteksiKoordinatViaIp();
+      if (koorIp && (!koorIp.negara || koorIp.negara === 'ID')) {
+        const terdekat = cariProvinsiTerdekatDariKoordinat(koorIp.lat, koorIp.lng);
+        if (terdekat && terdekat.jarak_km <= 1500) {
+          hasil = terdekat;
+          sumber = 'Perkiraan Lokasi IP';
+        }
+      }
+    }
+
+    if (hasil) {
+      stateMemori.lokasiCuacaLogin = {
+        kode_provinsi: hasil.kode_provinsi,
+        nama_provinsi: hasil.nama_provinsi,
+        sumber
+      };
+      simpanProvinsiTerakhirLokal(hasil.kode_provinsi, hasil.nama_provinsi);
+      isiDropdownProvinsiCuacaLogin(hasil.kode_provinsi);
+      const selDaftar = document.getElementById('daftar-provinsi');
+      if (selDaftar && !selDaftar.value) selDaftar.value = hasil.kode_provinsi;
+      renderWidgetCuacaLogin(hasil.kode_provinsi);
+      if (manual) {
+        tampilkanToast(`Lokasi terdeteksi: ${hasil.nama_provinsi} (${sumber}).`, 'sukses');
+      }
+      return stateMemori.lokasiCuacaLogin;
+    }
+
+    renderWidgetCuacaLogin();
+    if (manual) {
+      tampilkanToast('Lokasi perangkat tidak dapat dideteksi otomatis. Silakan pilih provinsi dari daftar.', 'peringatan');
+    }
+    return null;
+  } finally {
+    stateMemori.deteksiLokasiSedangJalan = false;
+    if (btn && manual) {
+      btn.disabled = false;
+      btn.innerHTML = labelAsli;
+    }
+  }
+}
+
 function renderWidgetCuacaLogin(kodeProvOverride = '') {
   const elWil = document.getElementById('dnc-cuaca-wilayah');
   const elIsi = document.getElementById('dnc-widget-cuaca-isi');
   const elSync = document.getElementById('dnc-cuaca-sinkron');
+  const elSumber = document.getElementById('dnc-cuaca-sumber-lokasi');
+  const selProv = document.getElementById('dnc-cuaca-pilih-prov');
   if (!elIsi) return;
+
+  isiDropdownProvinsiCuacaLogin();
+
+  const prefLokal = bacaProvinsiTerakhirLokal();
+  const lokDeteksi = stateMemori.lokasiCuacaLogin || {};
+  const kodeTarget = String(
+    kodeProvOverride ||
+    lokDeteksi.kode_provinsi ||
+    stateMemori.userAktif?.kode_provinsi ||
+    prefLokal?.kode_provinsi ||
+    ''
+  ).trim().slice(0, 2);
+
+  let labelSumber = 'Sumber: Data Publik BMKG';
+  if (kodeTarget) {
+    if (lokDeteksi.kode_provinsi === kodeTarget && lokDeteksi.sumber) {
+      labelSumber = `Sumber: BMKG • ${lokDeteksi.sumber}`;
+    } else if (stateMemori.userAktif?.kode_provinsi === kodeTarget) {
+      labelSumber = 'Sumber: BMKG • Domisili Akun';
+    } else if (prefLokal?.kode_provinsi === kodeTarget) {
+      labelSumber = 'Sumber: BMKG • Lokasi Tersimpan';
+    } else {
+      labelSumber = 'Sumber: BMKG • Wilayah Pilihan';
+    }
+  }
 
   const semuaData = stateMemori.cuaca || [];
   if (!semuaData.length) {
-    if (elWil) elWil.textContent = 'Belum tersinkron';
+    if (elWil) elWil.textContent = kodeTarget ? (cariPresetProvinsi(kodeTarget)?.pn || 'Belum tersinkron') : 'Belum tersinkron';
+    if (selProv && kodeTarget) selProv.value = kodeTarget;
     elIsi.innerHTML = `<div class="dnc-cuaca-kartu" style="grid-column:1/-1;"><div class="dnc-cuaca-kondisi">Prakiraan cuaca BMKG belum tersedia.</div><div class="dnc-cuaca-meta">Admin dapat menarik data 38 provinsi dari Pengaturan Sistem.</div></div>`;
+    if (elSumber) elSumber.textContent = labelSumber;
     if (elSync) elSync.textContent = '-';
     return;
   }
 
-  const prefLokal = bacaProvinsiTerakhirLokal();
-  const kodeTarget = String(kodeProvOverride || stateMemori.userAktif?.kode_provinsi || prefLokal?.kode_provinsi || '').trim().slice(0, 2);
   const data = ambilBarisCuacaUntukProvinsi(semuaData, kodeTarget);
 
   const hariIniIso = new Date().toISOString().slice(0, 10);
@@ -838,12 +1051,15 @@ function renderWidgetCuacaLogin(kodeProvOverride = '') {
   const cariHariIni = data.find(r => r.tanggal_prakiraan === hariIniIso) || data[0];
   const cariBesok = data.find(r => r.tanggal_prakiraan === besokIso) || data[1] || data[0];
 
-  const namaProv = cariHariIni.nama_provinsi || cariPresetProvinsi(cariHariIni.kode_provinsi || String(cariHariIni.kode_wilayah_adm4 || '').slice(0, 2))?.pn || '';
+  const kodeTampil = String(cariHariIni.kode_provinsi || String(cariHariIni.kode_wilayah_adm4 || '').slice(0, 2) || kodeTarget).trim().slice(0, 2);
+  const namaProv = cariHariIni.nama_provinsi || cariPresetProvinsi(kodeTampil)?.pn || '';
   const labelWilayah = cariHariIni.nama_wilayah
     ? (namaProv && !teks(cariHariIni.nama_wilayah).includes(teks(namaProv)) ? `${cariHariIni.nama_wilayah} (${namaProv})` : cariHariIni.nama_wilayah)
     : (namaProv || cariHariIni.kode_wilayah_adm4);
 
   if (elWil) elWil.textContent = labelWilayah;
+  if (selProv && kodeTampil) selProv.value = kodeTampil;
+  if (elSumber) elSumber.textContent = labelSumber;
   if (elSync) elSync.textContent = `Update: ${formatTanggalWaktu(cariHariIni.disinkronkan_pada)}`;
 
   const kartu = (judul, item) => `
@@ -2623,28 +2839,19 @@ function renderPanelQris() {
       imgWrap.innerHTML = `<div class="dnc-qris-preview-kosong">Barcode QRIS belum tersedia. Hubungi panitia/admin penyelenggara dengan menyebutkan kode referensi Anda.</div>`;
     }
   }
-  const waNorm = normalisasiNomorWa(s.qris_wa_admin || '');
-  if (waBox) {
-    waBox.classList.toggle('dnc-disembunyikan', !waNorm);
-    if (waNomorEl) waNomorEl.textContent = waNorm ? formatTampilNomorWa(waNorm) : '-';
-  }
   if (catEl && !catEl.value) catEl.value = user.catatan_pembayaran || '';
   if (btnKonf) {
     btnKonf.textContent = stBayar === 'Menunggu Konfirmasi' ? 'Perbarui Catatan Bayar' : 'Saya Sudah Bayar';
   }
+  perbaruiTautanWaPanelQris();
 }
 
-function bukaWhatsappKonfirmasiQris() {
+function susunPesanWaQrisDaftar() {
   const s = stateMemori.pengaturan;
-  const waNorm = normalisasiNomorWa(s.qris_wa_admin || '');
-  if (!waNorm) {
-    tampilkanToast('Nomor WhatsApp Admin belum diatur oleh penyelenggara.', 'peringatan');
-    return;
-  }
   const pending = stateMemori.pendaftaranPending;
   const user = pending?.user || {};
   const catatan = (document.getElementById('qris-catatan-bayar')?.value || user.catatan_pembayaran || '').trim();
-  const pesan = [
+  return [
     `Halo Admin ${s.nama_lembaga || 'Sistem Tryout CAT CPNS'},`,
     `Saya ingin mengirimkan bukti pembayaran pendaftaran QRIS:`,
     `- Nama: ${user.nama_lengkap || '-'}`,
@@ -2654,7 +2861,40 @@ function bukaWhatsappKonfirmasiQris() {
     catatan ? `- Catatan Transfer: ${catatan}` : null,
     `Mohon bantuannya untuk verifikasi dan aktivasi akun saya. Terima kasih.`
   ].filter(Boolean).join('\n');
-  window.open(`https://wa.me/${waNorm}?text=${encodeURIComponent(pesan)}`, '_blank', 'noopener,noreferrer');
+}
+
+function perbaruiTautanWaPanelQris() {
+  const s = stateMemori.pengaturan;
+  const waNorm = normalisasiNomorWa(s.qris_wa_admin || '');
+  const waBox = document.getElementById('qris-wa-box');
+  const waNomorEl = document.getElementById('qris-wa-nomor-tampil');
+  const btnWa = document.getElementById('btn-qris-kirim-wa');
+  const urlWa = waNorm ? buatUrlWhatsapp(waNorm, susunPesanWaQrisDaftar()) : '';
+
+  if (waBox) waBox.classList.toggle('dnc-disembunyikan', !waNorm);
+  if (waNomorEl) {
+    waNomorEl.textContent = waNorm ? `https://wa.me/${waNorm}` : '-';
+    if (waNomorEl.tagName === 'A') {
+      waNomorEl.setAttribute('href', urlWa || '#');
+    }
+  }
+  if (btnWa && btnWa.tagName === 'A') {
+    btnWa.setAttribute('href', urlWa || '#');
+  }
+  return urlWa;
+}
+
+function bukaWhatsappKonfirmasiQris(e) {
+  const urlWa = perbaruiTautanWaPanelQris();
+  if (!urlWa) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    tampilkanToast('Nomor WhatsApp Admin belum diatur oleh penyelenggara.', 'peringatan');
+    return;
+  }
+  const el = e?.currentTarget;
+  if (!el || el.tagName !== 'A') {
+    window.open(urlWa, '_blank', 'noopener,noreferrer');
+  }
 }
 
 async function prosesLupaKataSandi(e) {
@@ -3042,7 +3282,11 @@ function bukaAuthOverlay(mode = 'masuk', opsi = {}) {
   }
   document.body.classList.add('dnc-auth-terbuka');
   alihkanTabAuth(mode);
+  isiDropdownProvinsiCuacaLogin();
   renderWidgetCuacaLogin();
+  if (!stateMemori.deteksiLokasiAutoSudah) {
+    deteksiLokasiCuacaPerangkat(false).catch(() => {});
+  }
   if (mode === 'masuk') document.getElementById('login-email')?.focus();
   else if (mode === 'daftar') document.getElementById('daftar-nama')?.focus();
 }
@@ -3319,6 +3563,24 @@ async function bukaModalUpgradePremium(alasan = '') {
   const stBayar = user.status_pembayaran || 'Gratis';
   const sedangMenunggu = stBayar === 'Menunggu Konfirmasi';
 
+  const buatUrlWaUpgrade = (catatanInput = '') => {
+    if (!waNorm) return '';
+    const u = stateMemori.userAktif || user;
+    const catatan = String(catatanInput || '').trim();
+    const pesan = [
+      `Halo Admin ${s.nama_lembaga || 'Sistem Tryout CAT CPNS'},`,
+      `Saya ingin mengajukan Upgrade Akun ke Paket Premium:`,
+      `- Nama: ${u.nama_lengkap || '-'}`,
+      `- Email: ${u.email || '-'}`,
+      `- Kode Referensi: ${u.kode_ref_daftar || '-'}`,
+      `- Nominal: ${nominal > 0 ? formatRupiah(nominal) : '-'}`,
+      catatan ? `- Catatan Transfer: ${catatan}` : null,
+      `Berikut saya lampirkan bukti transfer QRIS. Mohon aktivasi akun Premium saya. Terima kasih.`
+    ].filter(Boolean).join('\n');
+    return buatUrlWhatsapp(waNorm, pesan);
+  };
+  const urlWaAwal = buatUrlWaUpgrade(user.catatan_pembayaran || '');
+
   bukaModal({
     judul: 'Upgrade Akun ke Paket Premium',
     lebar: false,
@@ -3352,7 +3614,7 @@ async function bukaModalUpgradePremium(alasan = '') {
 
         <div class="dnc-modal-upgrade-meta">
           <div><strong>Instruksi:</strong> ${esc(s.qris_instruksi || 'Scan QRIS sesuai nominal, kirim bukti transfer ke WhatsApp Admin, lalu klik Saya Sudah Transfer.')}</div>
-          ${waNorm ? `<div><strong>WhatsApp Admin:</strong> ${esc(formatTampilNomorWa(waNorm))}</div>` : ''}
+          ${waNorm ? `<div><strong>WhatsApp Admin:</strong> <a id="link-modal-upgrade-wa" class="dnc-wa-link-langsung" href="${esc(urlWaAwal)}" target="_blank" rel="noopener noreferrer">https://wa.me/${esc(waNorm)}</a> <span style="color:var(--text-muted);">(${esc(formatTampilNomorWa(waNorm))})</span></div>` : ''}
           <div><strong>Keuntungan Premium:</strong> Semua Paket Tryout Premium, Pembahasan Lengkap, Peringkat Nasional, Sertifikat Resmi, Ebook Premium &amp; Tryout Premium.</div>
         </div>
 
@@ -3362,7 +3624,7 @@ async function bukaModalUpgradePremium(alasan = '') {
         </div>
 
         <div class="dnc-modal-upgrade-aksi">
-          ${waNorm ? `<button type="button" id="btn-modal-upgrade-wa" class="dnc-btn dnc-btn-aksen">Kirim Bukti ke WhatsApp</button>` : ''}
+          ${waNorm ? `<a id="btn-modal-upgrade-wa" class="dnc-btn dnc-btn-wa" href="${esc(urlWaAwal)}" target="_blank" rel="noopener noreferrer">Kirim Bukti ke WhatsApp</a>` : ''}
           <button type="button" id="btn-modal-upgrade-kirim" class="dnc-btn dnc-btn-primer">${sedangMenunggu ? 'Perbarui Catatan Transfer' : 'Saya Sudah Transfer'}</button>
           <button type="button" id="btn-modal-upgrade-cek" class="dnc-btn dnc-btn-sekunder">Cek Status Aktivasi</button>
         </div>
@@ -3373,21 +3635,18 @@ async function bukaModalUpgradePremium(alasan = '') {
 
   document.getElementById('btn-modal-upgrade-tutup')?.addEventListener('click', tutupModal);
 
-  document.getElementById('btn-modal-upgrade-wa')?.addEventListener('click', () => {
+  const perbaruiHrefWaUpgrade = () => {
+    if (!waNorm) return;
     const catatan = (document.getElementById('modal-upgrade-catatan')?.value || '').trim();
-    const u = stateMemori.userAktif || user;
-    const pesan = [
-      `Halo Admin ${s.nama_lembaga || 'Sistem Tryout CAT CPNS'},`,
-      `Saya ingin mengajukan Upgrade Akun ke Paket Premium:`,
-      `- Nama: ${u.nama_lengkap || '-'}`,
-      `- Email: ${u.email || '-'}`,
-      `- Kode Referensi: ${u.kode_ref_daftar || '-'}`,
-      `- Nominal: ${nominal > 0 ? formatRupiah(nominal) : '-'}`,
-      catatan ? `- Catatan Transfer: ${catatan}` : null,
-      `Berikut saya lampirkan bukti transfer QRIS. Mohon aktivasi akun Premium saya. Terima kasih.`
-    ].filter(Boolean).join('\n');
-    window.open(`https://wa.me/${waNorm}?text=${encodeURIComponent(pesan)}`, '_blank', 'noopener,noreferrer');
-  });
+    const urlBaru = buatUrlWaUpgrade(catatan);
+    const btnWa = document.getElementById('btn-modal-upgrade-wa');
+    const linkWa = document.getElementById('link-modal-upgrade-wa');
+    if (btnWa) btnWa.setAttribute('href', urlBaru);
+    if (linkWa) linkWa.setAttribute('href', urlBaru);
+  };
+  document.getElementById('modal-upgrade-catatan')?.addEventListener('input', perbaruiHrefWaUpgrade);
+  document.getElementById('btn-modal-upgrade-wa')?.addEventListener('click', perbaruiHrefWaUpgrade);
+  document.getElementById('link-modal-upgrade-wa')?.addEventListener('click', perbaruiHrefWaUpgrade);
 
   document.getElementById('btn-modal-upgrade-kirim')?.addEventListener('click', async function () {
     const catatan = (document.getElementById('modal-upgrade-catatan')?.value || '').trim();
@@ -3405,6 +3664,7 @@ async function bukaModalUpgradePremium(alasan = '') {
         badgeEl.className = 'dnc-badge dnc-badge-peringatan';
         badgeEl.textContent = 'Menunggu Konfirmasi Admin';
       }
+      perbaruiHrefWaUpgrade();
       stateMemori.sudahDimuat.m1 = false;
       if (stateMemori.menuAktif === 'dnc-m1') muatMenuM1(true).catch(() => {});
       if (stateMemori.menuAktif === 'dnc-m6') {
@@ -6640,8 +6900,30 @@ function pasangSemuaEvent() {
     alihkanTabAuth('masuk');
   });
   document.getElementById('daftar-provinsi')?.addEventListener('change', function () {
-    if (this.value) renderWidgetCuacaLogin(this.value);
+    if (this.value) {
+      const nama = cariPresetProvinsi(this.value)?.pn || '';
+      stateMemori.lokasiCuacaLogin = { kode_provinsi: this.value, nama_provinsi: nama, sumber: 'Pilihan Pendaftaran' };
+      simpanProvinsiTerakhirLokal(this.value, nama);
+      renderWidgetCuacaLogin(this.value);
+    }
   });
+  document.getElementById('btn-cuaca-deteksi-lokasi')?.addEventListener('click', () => {
+    deteksiLokasiCuacaPerangkat(true).catch(() => {});
+  });
+  document.getElementById('dnc-cuaca-pilih-prov')?.addEventListener('change', function () {
+    const kode = String(this.value || '').trim().slice(0, 2);
+    if (!kode) {
+      stateMemori.lokasiCuacaLogin = { kode_provinsi: '', nama_provinsi: '', sumber: '' };
+      deteksiLokasiCuacaPerangkat(true).catch(() => {});
+      return;
+    }
+    const nama = cariPresetProvinsi(kode)?.pn || '';
+    stateMemori.lokasiCuacaLogin = { kode_provinsi: kode, nama_provinsi: nama, sumber: 'Pilihan Manual' };
+    simpanProvinsiTerakhirLokal(kode, nama);
+    renderWidgetCuacaLogin(kode);
+  });
+  document.getElementById('qris-catatan-bayar')?.addEventListener('input', perbaruiTautanWaPanelQris);
+  document.getElementById('qris-wa-nomor-tampil')?.addEventListener('click', bukaWhatsappKonfirmasiQris);
   document.getElementById('btn-qris-kirim-wa')?.addEventListener('click', bukaWhatsappKonfirmasiQris);
   document.getElementById('btn-qris-konfirmasi-bayar')?.addEventListener('click', prosesKonfirmasiBayarQris);
   document.getElementById('btn-qris-cek-status')?.addEventListener('click', prosesCekStatusQris);
@@ -7082,10 +7364,12 @@ function pasangSemuaEvent() {
 async function jalankanAplikasi() {
   renderIndikatorPreview();
   isiDropdownProvinsiDaftar();
+  isiDropdownProvinsiCuacaLogin();
   pasangSemuaEvent();
   try {
     await inisialisasiSupabase();
     await Promise.all([muatPengaturanSistem(), muatCuacaBMKG()]);
+    deteksiLokasiCuacaPerangkat(false).catch(() => {});
 
     // Pulihkan sesi Admin Supabase Auth otomatis saat mode produksi sebelum menjalankan auto-sync
     let adminDipulihkan = false;
