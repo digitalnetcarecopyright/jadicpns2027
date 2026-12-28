@@ -8,7 +8,7 @@
   <meta name="description" content="Sistem Tryout CAT CPNS - Platform Simulasi SKD TWK, TIU, dan TKP DigitalNetCare">
   <title>Sistem Tryout CAT CPNS</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%234F46E5'/%3E%3Ctext x='96' y='114' font-family='sans-serif' font-weight='700' font-size='64' fill='%23FFFFFF' text-anchor='middle'%3ECAT%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css?v=5">
+  <link rel="stylesheet" href="./style.css?v=6">
 </head>
 <body>
 
@@ -112,6 +112,15 @@
         <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
         <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
       </symbol>
+      <symbol id="icon-users" viewBox="0 0 24 24">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+        <circle cx="9" cy="7" r="4"></circle>
+        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+      </symbol>
+      <symbol id="icon-star" viewBox="0 0 24 24">
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+      </symbol>
     </defs>
   </svg>
   <!-- ===== AKHIR BLOK: DNC_SVG_ICONS ===== -->
@@ -144,6 +153,45 @@
             <span>Pembahasan lengkap, peringkat nasional &amp; transkrip nilai</span>
           </li>
         </ul>
+
+        <div id="dnc-login-banding-paket" class="dnc-paket-compare-wrap">
+          <div class="dnc-login-banding-judul">Pilihan Akses Peserta</div>
+          <div class="dnc-paket-compare">
+            <div class="dnc-paket-compare-kartu">
+              <div class="dnc-paket-compare-head">
+                <span class="dnc-paket-compare-nama">Paket Gratis</span>
+                <span class="dnc-tier-badge dnc-tier-gratis">Gratis</span>
+              </div>
+              <div class="dnc-paket-compare-harga">Rp 0</div>
+              <ul class="dnc-paket-compare-list">
+                <li><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg><span>Daftar langsung aktif tanpa konfirmasi Admin</span></li>
+                <li><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg><span>Paket Tryout Gratis (maks. 3x percobaan/paket)</span></li>
+                <li><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg><span>Akses E-Book Gratis &amp; Grup Diskusi Gratis</span></li>
+                <li class="is-terkunci"><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-lock"></use></svg><span>Pembahasan, Peringkat &amp; Sertifikat khusus Premium</span></li>
+              </ul>
+              <div class="dnc-paket-compare-aksi">
+                <button type="button" id="btn-login-daftar-gratis" class="dnc-btn dnc-btn-primer dnc-btn-kecil">Daftar Gratis Sekarang</button>
+              </div>
+            </div>
+
+            <div class="dnc-paket-compare-kartu is-premium">
+              <div class="dnc-paket-compare-head">
+                <span class="dnc-paket-compare-nama">Paket Premium</span>
+                <span class="dnc-tier-badge dnc-tier-premium">Premium</span>
+              </div>
+              <div class="dnc-paket-compare-harga" id="login-harga-premium">Upgrade via QRIS</div>
+              <ul class="dnc-paket-compare-list">
+                <li><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg><span>Semua paket Tryout Gratis &amp; Premium terbuka</span></li>
+                <li><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg><span>Pembahasan lengkap, Peringkat Nasional &amp; Sertifikat</span></li>
+                <li><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg><span>E-Book VIP &amp; Grup Diskusi VIP khusus Premium</span></li>
+                <li><svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-check"></use></svg><span>Upgrade langsung dari akun Anda tanpa daftar ulang</span></li>
+              </ul>
+              <div class="dnc-paket-compare-aksi">
+                <button type="button" id="btn-login-mulai-upgrade" class="dnc-btn dnc-btn-upgrade dnc-btn-kecil">Daftar &amp; Upgrade Premium</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="dnc-widget-cuaca" aria-live="polite">
@@ -205,8 +253,8 @@
 
           <div class="dnc-auth-pemisah"><span>atau</span></div>
           <div class="dnc-auth-aksi-bawah">
-            <span class="dnc-auth-teks-kecil">Belum memiliki akun peserta?</span>
-            <button type="button" id="btn-buka-daftar" class="dnc-btn dnc-btn-sekunder dnc-btn-penuh">Daftar sebagai Peserta</button>
+            <span class="dnc-auth-teks-kecil">Belum memiliki akun peserta? Gratis &amp; langsung aktif.</span>
+            <button type="button" id="btn-buka-daftar" class="dnc-btn dnc-btn-sekunder dnc-btn-penuh">Daftar Gratis Sekarang</button>
           </div>
         </form>
 
@@ -237,8 +285,8 @@
         <!-- Form Daftar Peserta Mandiri -->
         <form id="form-daftar" class="dnc-disembunyikan" novalidate>
           <div class="dnc-login-tajuk">
-            <h2>Registrasi Peserta Baru</h2>
-            <p>Buat akun peserta untuk mengikuti paket Tryout CAT CPNS aktif.</p>
+            <h2>Registrasi Peserta Gratis</h2>
+            <p>Akun langsung aktif tanpa konfirmasi Admin. Akses paket Tryout Gratis, E-Book Gratis, dan Grup Diskusi, lalu upgrade ke Premium kapan saja via QRIS.</p>
           </div>
 
           <div class="dnc-grup-form">
@@ -292,7 +340,7 @@
             <span class="dnc-bantuan-input">Digunakan untuk penyesuaian otomatis prakiraan cuaca BMKG wilayah Anda.</span>
           </div>
 
-          <button type="submit" id="btn-submit-daftar" class="dnc-btn dnc-btn-primer dnc-btn-penuh">Daftar Sekarang</button>
+          <button type="submit" id="btn-submit-daftar" class="dnc-btn dnc-btn-primer dnc-btn-penuh">Daftar Gratis Sekarang</button>
 
           <div class="dnc-auth-pemisah"><span>atau</span></div>
           <div class="dnc-auth-aksi-bawah">
@@ -420,6 +468,8 @@
             </div>
           </div>
 
+          <div id="dnc-m1-upgrade-slot" class="dnc-disembunyikan"></div>
+          <div id="dnc-m1-fasilitas" class="dnc-disembunyikan"></div>
           <div id="dnc-m1-gamifikasi" class="dnc-disembunyikan"></div>
           <div id="dnc-m1-kpi" class="dnc-grid-kpi"></div>
 
@@ -550,6 +600,11 @@
               <option value="Mini Tryout">Mini Tryout</option>
               <option value="Latihan Subtes">Latihan Subtes</option>
             </select>
+            <select id="m3-filter-akses" class="dnc-select dnc-filter-select">
+              <option value="">Semua Akses</option>
+              <option value="Gratis">Gratis</option>
+              <option value="Premium">Premium</option>
+            </select>
             <select id="m3-filter-status" class="dnc-select dnc-filter-select">
               <option value="">Semua Status</option>
               <option value="Draf">Draf</option>
@@ -563,7 +618,7 @@
               <thead>
                 <tr>
                   <th>Kode &amp; Nama Paket</th>
-                  <th>Jenis</th>
+                  <th>Jenis &amp; Akses</th>
                   <th>Durasi &amp; PG</th>
                   <th>Jadwal Pelaksanaan</th>
                   <th>Jumlah Soal</th>
@@ -774,6 +829,8 @@
 
           <!-- Panel Papan Peringkat -->
           <div id="m6-panel-peringkat" class="dnc-disembunyikan">
+            <div id="m6-peringkat-kunci" class="dnc-disembunyikan"></div>
+            <div id="m6-peringkat-konten">
             <div class="dnc-toolbar">
               <select id="m6-rank-paket" class="dnc-select dnc-filter-select">
                 <option value="">Akumulasi Skor Terbaik</option>
@@ -809,10 +866,13 @@
                 <tbody id="m6-tbody-peringkat"></tbody>
               </table>
             </div>
+            </div>
           </div>
 
           <!-- Panel Sertifikat -->
           <div id="m6-panel-sertifikat" class="dnc-disembunyikan">
+            <div id="m6-sertifikat-kunci" class="dnc-disembunyikan"></div>
+            <div id="m6-sertifikat-konten">
             <div class="dnc-toolbar">
               <select id="m6-sertifikat-sesi" class="dnc-select" style="max-width:420px;">
                 <option value="">Pilih riwayat sesi selesai...</option>
@@ -823,6 +883,7 @@
               </button>
             </div>
             <div id="m6-pratinjau-sertifikat"></div>
+            </div>
           </div>
         </section>
 
@@ -848,12 +909,12 @@
 
           <!-- Subtab Pengguna -->
           <div id="m7-panel-pengguna">
-            <!-- Pengaturan Pembayaran QRIS Pendaftaran -->
+            <!-- Pengaturan Pembayaran QRIS Upgrade Premium -->
             <div id="card-m7-qris" class="dnc-kartu" style="margin-bottom:16px;">
               <div class="dnc-kartu-kepala">
                 <div>
-                  <h2 class="dnc-kartu-judul">Pengaturan Barcode QRIS Pendaftaran Peserta</h2>
-                  <p class="dnc-kartu-sub">Unggah gambar barcode QRIS resmi penyelenggara. Jika QRIS aktif, pendaftar baru otomatis masuk status terkunci hingga pembayaran dikonfirmasi Lunas.</p>
+                  <h2 class="dnc-kartu-judul">Pengaturan Barcode QRIS Upgrade Premium</h2>
+                  <p class="dnc-kartu-sub">Peserta mendaftar gratis dan langsung aktif. Barcode QRIS &amp; nominal ini tampil di modal Upgrade Premium saat peserta ingin membuka paket Tryout Premium, Pembahasan, Peringkat, Sertifikat, serta E-Book/Grup VIP.</p>
                 </div>
               </div>
               <div class="dnc-qris-admin-grid">
@@ -865,21 +926,21 @@
                     <div class="dnc-grup-form">
                       <label for="m7-qris-file" class="dnc-label">Upload Gambar Barcode QRIS (PNG/JPG)</label>
                       <input type="file" id="m7-qris-file" accept="image/png,image/jpeg,image/webp" class="dnc-input">
-                      <span class="dnc-bantuan-input">Gambar otomatis dikompresi ringan agar cepat tampil saat pendaftaran.</span>
+                      <span class="dnc-bantuan-input">Gambar otomatis dikompresi ringan agar cepat tampil di modal Upgrade Premium.</span>
                     </div>
                     <div class="dnc-grup-form">
-                      <label for="m7-qris-nominal" class="dnc-label">Biaya Pendaftaran (Rp)</label>
+                      <label for="m7-qris-nominal" class="dnc-label">Biaya Upgrade Premium (Rp)</label>
                       <input type="number" id="m7-qris-nominal" class="dnc-input" min="0" step="1000" placeholder="Contoh: 50000">
                     </div>
                   </div>
                   <div class="dnc-grup-form">
-                    <label for="m7-qris-wa-admin" class="dnc-label">Nomor WhatsApp Admin Konfirmasi Pembayaran</label>
+                    <label for="m7-qris-wa-admin" class="dnc-label">Nomor WhatsApp Admin Konfirmasi Upgrade</label>
                     <input type="tel" id="m7-qris-wa-admin" class="dnc-input" placeholder="Contoh: 081234567890 atau 6281234567890">
-                    <span class="dnc-bantuan-input">Ditampilkan pada halaman QRIS pendaftaran sebagai nomor tujuan wajib kirim bukti transfer.</span>
+                    <span class="dnc-bantuan-input">Ditampilkan pada modal Upgrade QRIS sebagai nomor tujuan pengiriman bukti transfer peserta.</span>
                   </div>
                   <div class="dnc-grup-form">
-                    <label for="m7-qris-instruksi" class="dnc-label">Instruksi Pembayaran QRIS</label>
-                    <textarea id="m7-qris-instruksi" class="dnc-textarea" rows="3" placeholder="Contoh: Scan QRIS sesuai nominal, tuliskan nama/no. ref transfer, lalu klik Saya Sudah Bayar untuk aktivasi akun."></textarea>
+                    <label for="m7-qris-instruksi" class="dnc-label">Instruksi Pembayaran Upgrade QRIS</label>
+                    <textarea id="m7-qris-instruksi" class="dnc-textarea" rows="3" placeholder="Contoh: Scan QRIS sesuai nominal, kirim bukti ke WhatsApp Admin, lalu klik Saya Sudah Transfer untuk aktivasi Premium."></textarea>
                   </div>
                   <div class="dnc-m7-aksi-grup">
                     <button type="button" id="btn-m7-simpan-qris" class="dnc-btn dnc-btn-primer">Simpan Pengaturan QRIS</button>
@@ -900,6 +961,12 @@
                 <option value="panitia">Panitia</option>
                 <option value="peserta">Peserta</option>
               </select>
+              <select id="m7-filter-tier" class="dnc-select dnc-filter-select">
+                <option value="">Semua Tier / Status</option>
+                <option value="Menunggu Konfirmasi">Pengajuan Upgrade (Menunggu)</option>
+                <option value="Gratis">Peserta Gratis</option>
+                <option value="Premium">Peserta Premium</option>
+              </select>
             </div>
             <div class="dnc-pembungkus-tabel">
               <table class="dnc-tabel">
@@ -910,7 +977,7 @@
                     <th>Role</th>
                     <th>Formasi &amp; Instansi</th>
                     <th>Total XP</th>
-                    <th>Status &amp; Pembayaran</th>
+                    <th>Tier &amp; Status</th>
                     <th>Aksi</th>
                   </tr>
                 </thead>
@@ -961,6 +1028,72 @@
                   <label for="set-gas-url" class="dnc-label">URL Web App Google Apps Script (Lupa Kata Sandi &amp; Proxy BMKG)</label>
                   <input type="url" id="set-gas-url" class="dnc-input" placeholder="https://script.google.com/macros/s/.../exec">
                   <span class="dnc-bantuan-input">Endpoint Web App dari gas-layanan-dnc.gs untuk reset kata sandi email semua role sekaligus proxy resmi API BMKG 38 provinsi (bebas CORS).</span>
+                </div>
+
+                <div style="margin:16px 0 10px;padding-top:14px;border-top:1px solid var(--border);">
+                  <div class="dnc-kartu-judul" style="font-size:14px;">Fasilitas Peserta (E-Book &amp; Grup Diskusi)</div>
+                  <p class="dnc-kartu-sub">Slot Gratis langsung terbuka bagi seluruh peserta terdaftar; slot VIP terbuka otomatis setelah peserta berstatus Premium.</p>
+                </div>
+                <div class="dnc-fasilitas-admin-grid">
+                  <div class="dnc-fasilitas-admin-grup">
+                    <div class="dnc-fasilitas-admin-judul">
+                      <span>E-Book Gratis</span>
+                      <span class="dnc-tier-badge dnc-tier-gratis">Gratis</span>
+                    </div>
+                    <div class="dnc-grup-form">
+                      <label for="set-ebook-gratis-judul" class="dnc-label">Judul E-Book Gratis</label>
+                      <input type="text" id="set-ebook-gratis-judul" class="dnc-input" placeholder="Contoh: E-Book Ringkasan Materi SKD">
+                    </div>
+                    <div class="dnc-grup-form">
+                      <label for="set-ebook-gratis-url" class="dnc-label">Tautan E-Book Gratis (Google Drive / PDF)</label>
+                      <input type="url" id="set-ebook-gratis-url" class="dnc-input" placeholder="https://drive.google.com/...">
+                    </div>
+                  </div>
+
+                  <div class="dnc-fasilitas-admin-grup">
+                    <div class="dnc-fasilitas-admin-judul">
+                      <span>Grup Diskusi Gratis</span>
+                      <span class="dnc-tier-badge dnc-tier-gratis">Gratis</span>
+                    </div>
+                    <div class="dnc-grup-form">
+                      <label for="set-grup-gratis-judul" class="dnc-label">Nama Grup Diskusi Gratis</label>
+                      <input type="text" id="set-grup-gratis-judul" class="dnc-input" placeholder="Contoh: Grup Belajar CPNS Gratis">
+                    </div>
+                    <div class="dnc-grup-form">
+                      <label for="set-grup-gratis-url" class="dnc-label">Tautan Grup Gratis (WhatsApp / Telegram)</label>
+                      <input type="url" id="set-grup-gratis-url" class="dnc-input" placeholder="https://chat.whatsapp.com/...">
+                    </div>
+                  </div>
+
+                  <div class="dnc-fasilitas-admin-grup">
+                    <div class="dnc-fasilitas-admin-judul">
+                      <span>E-Book VIP</span>
+                      <span class="dnc-tier-badge dnc-tier-premium">Premium</span>
+                    </div>
+                    <div class="dnc-grup-form">
+                      <label for="set-ebook-vip-judul" class="dnc-label">Judul E-Book VIP</label>
+                      <input type="text" id="set-ebook-vip-judul" class="dnc-input" placeholder="Contoh: Modul Bedah Soal &amp; Trik SKD VIP">
+                    </div>
+                    <div class="dnc-grup-form">
+                      <label for="set-ebook-vip-url" class="dnc-label">Tautan E-Book VIP (Google Drive / PDF)</label>
+                      <input type="url" id="set-ebook-vip-url" class="dnc-input" placeholder="https://drive.google.com/...">
+                    </div>
+                  </div>
+
+                  <div class="dnc-fasilitas-admin-grup">
+                    <div class="dnc-fasilitas-admin-judul">
+                      <span>Grup Diskusi VIP</span>
+                      <span class="dnc-tier-badge dnc-tier-premium">Premium</span>
+                    </div>
+                    <div class="dnc-grup-form">
+                      <label for="set-grup-vip-judul" class="dnc-label">Nama Grup Diskusi VIP</label>
+                      <input type="text" id="set-grup-vip-judul" class="dnc-input" placeholder="Contoh: Grup Mentoring CPNS VIP">
+                    </div>
+                    <div class="dnc-grup-form">
+                      <label for="set-grup-vip-url" class="dnc-label">Tautan Grup VIP (WhatsApp / Telegram)</label>
+                      <input type="url" id="set-grup-vip-url" class="dnc-input" placeholder="https://chat.whatsapp.com/...">
+                    </div>
+                  </div>
                 </div>
                 <button type="submit" id="btn-m7-simpan-set" class="dnc-btn dnc-btn-primer">Simpan Pengaturan</button>
               </form>
@@ -1228,6 +1361,6 @@
   <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
   <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
 
-  <script type="module" src="./app.js?v=6"></script>
+  <script type="module" src="./app.js?v=7"></script>
 </body>
 </html>

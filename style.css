@@ -1837,6 +1837,198 @@ a { color: var(--primary); text-decoration: none; }
   margin-top: 14px;
 }
 
+/* ===== FREEMIUM: PAKET, TIER, FASILITAS, KUNCI & MODAL UPGRADE ===== */
+.dnc-btn-upgrade { background: #FBBF24; color: #1E1B4B; border-color: #F59E0B; font-weight: 700; }
+.dnc-btn-upgrade:hover:not(:disabled) { background: #F59E0B; color: #1E1B4B; }
+
+.dnc-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.dnc-tier-gratis { background: var(--accent-soft); color: #047857; border: 1px solid #A7F3D0; }
+.dnc-tier-premium { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
+
+/* Perbandingan Gratis vs Premium di Halaman Depan */
+.dnc-paket-compare-wrap { margin-top: 18px; }
+.dnc-login-banding-judul {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--secondary);
+  margin-bottom: 10px;
+}
+.dnc-paket-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.dnc-paket-compare-kartu {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(79, 70, 229, 0.16);
+  border-radius: var(--radius);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow-sm);
+}
+.dnc-paket-compare-kartu.is-premium {
+  background: var(--surface);
+  border-color: #F59E0B;
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.14);
+}
+.dnc-paket-compare-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dnc-paket-compare-nama { font-size: 14.5px; font-weight: 700; color: var(--text-main); }
+.dnc-paket-compare-harga { font-size: 15px; font-weight: 700; color: var(--primary); }
+.dnc-paket-compare-kartu.is-premium .dnc-paket-compare-harga { color: #B45309; }
+.dnc-paket-compare-list { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--text-main); flex: 1; }
+.dnc-paket-compare-list li { display: flex; align-items: flex-start; gap: 7px; line-height: 1.4; }
+.dnc-paket-compare-list li.is-terkunci { color: var(--text-muted); }
+.dnc-paket-compare-aksi { margin-top: 2px; }
+.dnc-paket-compare-aksi .dnc-btn { width: 100%; min-height: 38px; }
+
+/* Banner Upgrade di Dashboard M1 */
+.dnc-banner-upgrade {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  margin-bottom: 18px;
+  background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+  color: #FFFFFF;
+  box-shadow: var(--shadow-md);
+}
+.dnc-banner-upgrade.is-menunggu { background: var(--warning-soft); color: #78350F; border: 1px solid #FCD34D; box-shadow: var(--shadow-sm); }
+.dnc-banner-upgrade.is-premium { background: var(--accent-soft); color: #065F46; border: 1px solid #A7F3D0; box-shadow: var(--shadow-sm); padding: 13px 18px; }
+.dnc-banner-upgrade-konten { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dnc-banner-upgrade-baris { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dnc-banner-upgrade-judul { font-size: 16px; font-weight: 700; line-height: 1.3; }
+.dnc-banner-upgrade-sub { font-size: 13px; opacity: 0.92; line-height: 1.45; }
+.dnc-banner-upgrade-aksi { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
+
+/* 4 Kartu Fasilitas Peserta (E-Book & Grup Gratis/VIP) di M1 */
+.dnc-fasilitas-section { margin-bottom: 18px; }
+.dnc-fasilitas-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.dnc-fasilitas-section-judul { font-size: 14.5px; font-weight: 700; color: var(--text-main); }
+.dnc-fasilitas-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.dnc-fasilitas-kartu {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.dnc-fasilitas-kartu:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: rgba(79, 70, 229, 0.3); }
+.dnc-fasilitas-terkunci { background: var(--surface-alt); border: 1px dashed #CBD5E1; box-shadow: none; }
+.dnc-fasilitas-terkunci:hover { transform: none; box-shadow: var(--shadow-sm); border-color: #F59E0B; }
+.dnc-fasilitas-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dnc-fasilitas-ikon {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.dnc-fasilitas-kartu.is-vip .dnc-fasilitas-ikon { background: #FEF3C7; color: #B45309; }
+.dnc-fasilitas-terkunci .dnc-fasilitas-ikon { background: #E2E8F0; color: var(--text-muted); }
+.dnc-fasilitas-judul { font-size: 14px; font-weight: 700; color: var(--text-main); margin-top: 8px; line-height: 1.35; }
+.dnc-fasilitas-desc { font-size: 12.5px; color: var(--text-muted); margin-top: 3px; line-height: 1.45; }
+.dnc-fasilitas-aksi .dnc-btn { width: 100%; }
+
+/* Panel Terkunci M6 & Kartu Paket Terkunci M4 */
+.dnc-kunci-panel {
+  background: var(--surface);
+  border: 1.5px dashed rgba(79, 70, 229, 0.35);
+  border-radius: var(--radius-lg);
+  padding: 28px 22px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.dnc-kunci-ikon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #FEF3C7;
+  color: #B45309;
+  border: 1px solid #FCD34D;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.dnc-kunci-judul { font-size: 16px; font-weight: 700; color: var(--text-main); }
+.dnc-kunci-teks { font-size: 13.5px; color: var(--text-muted); max-width: 480px; line-height: 1.5; }
+.dnc-kunci-aksi { margin-top: 6px; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+
+.dnc-paket-terkunci { border-color: #CBD5E1; background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%); position: relative; }
+.dnc-paket-terkunci-pita {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #92400E;
+  background: #FEF3C7;
+  border: 1px solid #FCD34D;
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  margin-top: 8px;
+}
+.dnc-paket-meta-baris { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* Modal Upgrade QRIS Dalam Aplikasi */
+.dnc-modal-upgrade { display: flex; flex-direction: column; gap: 14px; }
+.dnc-modal-upgrade-ringkas {
+  background: var(--primary-soft);
+  border: 1px solid rgba(79, 70, 229, 0.2);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.dnc-modal-upgrade-harga { font-size: 20px; font-weight: 700; color: var(--primary); line-height: 1.2; }
+.dnc-modal-upgrade-qris { display: flex; justify-content: center; }
+.dnc-modal-upgrade-qris img { max-width: 240px; width: 100%; border-radius: var(--radius-sm); border: 1px solid var(--border); background: #FFFFFF; padding: 8px; }
+.dnc-modal-upgrade-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+.dnc-modal-upgrade-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.dnc-modal-upgrade-aksi { display: flex; gap: 8px; flex-wrap: wrap; }
+.dnc-modal-upgrade-aksi .dnc-btn { flex: 1; min-width: 160px; }
+
+/* Grid Admin 4 Slot Fasilitas (M7) */
+.dnc-fasilitas-admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.dnc-fasilitas-admin-grup { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; background: var(--bg); }
+.dnc-fasilitas-admin-judul { font-size: 13px; font-weight: 700; color: var(--text-main); margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
 /* ===== RESPONSIF TABLET (768px - 1023px) ===== */
 @media (max-width: 1023px) and (min-width: 768px) {
   :root { --sidebar-w: 212px; }
@@ -1847,6 +2039,9 @@ a { color: var(--primary); text-decoration: none; }
   .dnc-qris-admin-grid { grid-template-columns: 1fr; }
   .dnc-profil-grid { grid-template-columns: 1fr; }
   .dnc-cuaca-dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dnc-paket-compare { grid-template-columns: 1fr; }
+  .dnc-fasilitas-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dnc-fasilitas-admin-grid { grid-template-columns: 1fr; }
   .dnc-konten-dalam { padding: 20px; }
 }
 /* ===== AKHIR BLOK: DNC_STYLE ===== */
@@ -2094,5 +2289,21 @@ a { color: var(--primary); text-decoration: none; }
   .dnc-profil-aksi-form { flex-direction: column; align-items: stretch; }
   .dnc-profil-aksi-form .dnc-btn { width: 100%; min-height: 44px; }
   .dnc-bmkg-auto-info { font-size: 12.5px; padding: 10px 12px; }
+
+  /* Freemium: Perbandingan Paket, Banner Upgrade, Fasilitas, Kunci M6 & Modal Upgrade di HP */
+  .dnc-paket-compare { grid-template-columns: 1fr; gap: 10px; }
+  .dnc-paket-compare-aksi .dnc-btn { min-height: 44px; }
+  .dnc-banner-upgrade { flex-direction: column; align-items: stretch; padding: 16px; gap: 12px; }
+  .dnc-banner-upgrade-aksi { flex-direction: column; align-items: stretch; }
+  .dnc-banner-upgrade-aksi .dnc-btn { width: 100%; min-height: 44px; }
+  .dnc-fasilitas-grid { grid-template-columns: 1fr; gap: 10px; }
+  .dnc-fasilitas-kartu .dnc-btn { min-height: 44px; }
+  .dnc-kunci-panel { padding: 22px 16px; }
+  .dnc-kunci-aksi { width: 100%; flex-direction: column; }
+  .dnc-kunci-aksi .dnc-btn { width: 100%; min-height: 44px; }
+  .dnc-modal-upgrade-ringkas { flex-direction: column; align-items: flex-start; }
+  .dnc-modal-upgrade-aksi { flex-direction: column; }
+  .dnc-modal-upgrade-aksi .dnc-btn { width: 100%; min-height: 44px; min-width: 0; }
+  .dnc-fasilitas-admin-grid { grid-template-columns: 1fr; gap: 10px; }
 }
 /* ===== AKHIR BLOK: DNC_RESPONSIF_HP ===== */
