@@ -1440,12 +1440,13 @@ async function sinkronkanCuaca38Provinsi({ pemicu = 'Manual', jadwalJam = '', ta
         ...barisSiapSimpan.map(r => ({ id: buatUUID(), dibuat_pada: sekarangIso, ...r })),
         ...(memoriPreview.prakiraan_cuaca || [])
       ];
-      const setObj = { bmkg_terakhir_auto_tgl: tglWib };
+      const setObj = {};
+      if (pemicu === 'Otomatis') setObj.bmkg_terakhir_auto_tgl = tglWib;
       if (infoWilayahDefault) {
         setObj.bmkg_kode_adm4 = infoWilayahDefault.kode;
         setObj.bmkg_nama_wilayah = infoWilayahDefault.namaWilayah;
       }
-      await DB.simpanBanyakPengaturan(setObj);
+      if (Object.keys(setObj).length) await DB.simpanBanyakPengaturan(setObj);
     } else {
       const sb = await inisialisasiSupabase();
       const { error: errRiw } = await sb.from('riwayat_tarik_bmkg').insert([recordRiwayat]);
@@ -1478,15 +1479,18 @@ async function sinkronkanCuaca38Provinsi({ pemicu = 'Manual', jadwalJam = '', ta
         }
       }
 
-      const pasanganSet = { bmkg_terakhir_auto_tgl: tglWib };
+      const pasanganSet = {};
+      if (pemicu === 'Otomatis') pasanganSet.bmkg_terakhir_auto_tgl = tglWib;
       if (infoWilayahDefault) {
         pasanganSet.bmkg_kode_adm4 = infoWilayahDefault.kode;
         pasanganSet.bmkg_nama_wilayah = infoWilayahDefault.namaWilayah;
       }
-      await DB.simpanBanyakPengaturan(pasanganSet);
+      if (Object.keys(pasanganSet).length) await DB.simpanBanyakPengaturan(pasanganSet);
     }
 
-    try { localStorage.setItem('dnc_bmkg_auto_tgl', tglWib); } catch (_) {}
+    if (pemicu === 'Otomatis') {
+      try { localStorage.setItem('dnc_bmkg_auto_tgl', tglWib); } catch (_) {}
+    }
     await Promise.all([muatRiwayatBMKG(), muatCuacaBMKG()]);
     if (stateMemori.menuAktif === 'dnc-m7') {
       isiFormPengaturanM7(false);
@@ -1591,7 +1595,9 @@ async function cekDanJalankanAutoSyncBMKG() {
     String(s.bmkg_terakhir_auto_tgl || '') === wib.tanggal ||
     tglLokal === wib.tanggal ||
     (stateMemori.bmkgRiwayat || []).some(r =>
-      Number(r.berhasil_provinsi) >= 30 && ubahIsoKeTanggalWIB(r.waktu_tarik || r.dibuat_pada) === wib.tanggal
+      String(r.pemicu || '').toLowerCase() === 'otomatis' &&
+      Number(r.berhasil_provinsi) >= 30 &&
+      ubahIsoKeTanggalWIB(r.waktu_tarik || r.dibuat_pada) === wib.tanggal
     );
   if (sudahTarikHariIni) return;
 
@@ -1603,8 +1609,8 @@ async function cekDanJalankanAutoSyncBMKG() {
         jadwalJam: jamTarik,
         tampilkanProgres: stateMemori.menuAktif === 'dnc-m7'
       });
-    } catch (_) {
-      // Abaikan error latar belakang agar tidak mengganggu aktivitas admin
+    } catch (err) {
+      console.warn('[DNC BMKG AutoSync]', err?.message || err);
     }
     return;
   }
@@ -2843,6 +2849,90 @@ function tutupModal() {
   document.getElementById('dnc-modal').classList.add('dnc-disembunyikan');
   document.getElementById('dnc-modal-isi').innerHTML = '';
   document.getElementById('dnc-modal-aksi').innerHTML = '';
+}
+
+function bukaModalProfilDanSandi() {
+  const user = stateMemori.userAktif;
+  if (!user) return;
+  bukaModal({
+    judul: 'Profil & Ganti Kata Sandi',
+    lebar: false,
+    isiHtml: `
+      <div class="dnc-grup-form">
+        <label class="dnc-label">Nama Lengkap</label>
+        <input type="text" id="profil-nama" class="dnc-input" value="${esc(user.nama_lengkap || '')}">
+      </div>
+      <div class="dnc-form-grid-2">
+        <div class="dnc-grup-form">
+          <label class="dnc-label">Email Akun</label>
+          <input type="email" class="dnc-input" value="${esc(user.email || '')}" disabled>
+        </div>
+        <div class="dnc-grup-form">
+          <label class="dnc-label">Role</label>
+          <input type="text" class="dnc-input" value="${esc(labelRole(user.role))}" disabled>
+        </div>
+      </div>
+      <hr style="border:none;border-top:1px solid var(--dnc-garis);margin:14px 0;">
+      <div class="dnc-grup-form">
+        <label for="profil-sandi-baru" class="dnc-label">Kata Sandi Baru (Kosongkan jika hanya ubah nama)</label>
+        <input type="password" id="profil-sandi-baru" class="dnc-input" placeholder="Minimal 6 karakter" minlength="6">
+      </div>
+      <div class="dnc-grup-form">
+        <label for="profil-sandi-konfirmasi" class="dnc-label">Konfirmasi Kata Sandi Baru</label>
+        <input type="password" id="profil-sandi-konfirmasi" class="dnc-input" placeholder="Ulangi kata sandi baru">
+      </div>
+    `,
+    aksiHtml: `
+      <button type="button" id="btn-profil-batal" class="dnc-btn dnc-btn-sekunder">Batal</button>
+      <button type="button" id="btn-profil-simpan" class="dnc-btn dnc-btn-primer">Simpan Perubahan</button>
+    `
+  });
+
+  document.getElementById('btn-profil-batal')?.addEventListener('click', tutupModal);
+  document.getElementById('btn-profil-simpan')?.addEventListener('click', async function () {
+    const namaBaru = document.getElementById('profil-nama').value.trim();
+    const sandiBaru = document.getElementById('profil-sandi-baru').value;
+    const sandiKonf = document.getElementById('profil-sandi-konfirmasi').value;
+
+    if (!namaBaru) {
+      tampilkanToast('Nama lengkap wajib diisi.', 'peringatan');
+      return;
+    }
+    if (sandiBaru) {
+      if (sandiBaru.length < 6) {
+        tampilkanToast('Kata sandi baru minimal 6 karakter.', 'peringatan');
+        return;
+      }
+      if (sandiBaru !== sandiKonf) {
+        tampilkanToast('Konfirmasi kata sandi baru tidak cocok.', 'peringatan');
+        return;
+      }
+    }
+
+    await denganLoading(this, 'Menyimpan...', async () => {
+      const payload = { nama_lengkap: namaBaru };
+      if (sandiBaru) payload.password_hash = await hashPassword(sandiBaru);
+
+      if (IS_PREVIEW) {
+        const idx = memoriPreview.pengguna.findIndex(p => p.id === user.id);
+        if (idx >= 0) memoriPreview.pengguna[idx] = { ...memoriPreview.pengguna[idx], ...payload };
+      } else {
+        const sb = await inisialisasiSupabase();
+        const { error } = await sb.from('pengguna').update(payload).eq('id', user.id);
+        if (error) throw new Error(terjemahkanErrorPg(error));
+      }
+
+      stateMemori.userAktif = { ...user, nama_lengkap: namaBaru };
+      masukKeAplikasi(stateMemori.userAktif);
+      tutupModal();
+      tampilkanToast(
+        sandiBaru
+          ? 'Profil dan kata sandi berhasil diperbarui.'
+          : 'Nama profil berhasil diperbarui.',
+        'sukses'
+      );
+    });
+  });
 }
 
 function konfirmasiAksi(judul, pesan, teksYa = 'Ya, Lanjutkan') {
@@ -5131,6 +5221,8 @@ function pasangSemuaEvent() {
   document.getElementById('form-daftar').addEventListener('submit', prosesDaftarPeserta);
   document.getElementById('btn-eye-login').addEventListener('click', function () { togglePassword('login-password', this); });
   document.getElementById('btn-eye-daftar').addEventListener('click', function () { togglePassword('daftar-password', this); });
+  document.getElementById('btn-profil-desktop')?.addEventListener('click', bukaModalProfilDanSandi);
+  document.getElementById('btn-profil-hp')?.addEventListener('click', bukaModalProfilDanSandi);
   document.getElementById('btn-keluar-desktop').addEventListener('click', prosesKeluar);
   document.getElementById('btn-keluar-hp').addEventListener('click', prosesKeluar);
 
@@ -5420,6 +5512,7 @@ function pasangSemuaEvent() {
     const autoAktif = document.getElementById('set-bmkg-auto-aktif')?.checked ? 'true' : 'false';
     const jamTarik = normalisasiJamTarikBMKG(document.getElementById('set-bmkg-jam-tarik')?.value || '06:00');
     await denganLoading(this, 'Menyimpan...', async () => {
+      try { localStorage.removeItem('dnc_bmkg_auto_tgl'); } catch (_) {}
       await DB.simpanBanyakPengaturan({
         bmkg_kode_adm4: adm4,
         bmkg_auto_aktif: autoAktif,
