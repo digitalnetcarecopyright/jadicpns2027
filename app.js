@@ -34,7 +34,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_5x3rIZJ9wTL1aLTPMYyEnQ_oWEv02CF";
 
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       const swKode = `
-        const CACHE_DNC = 'dnc-cat-cpns-v1';
+        const CACHE_DNC = 'dnc-cat-cpns-v2';
         self.addEventListener('install', e => { self.skipWaiting(); });
         self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
         self.addEventListener('fetch', e => {
@@ -394,6 +394,7 @@ const stateMemori = {
   bmkgTimer: null,
   bmkgAutoSedangJalan: false,
   bmkgWilayahCache: { provinsi: null, kabkota: {}, kecamatan: {}, desa: {} },
+  bmkgKoordinatCache: {},
   pengguna: [],
   bankSoal: [],
   paketTryout: [],
@@ -819,6 +820,55 @@ const PRESET_WILAYAH_BMKG = [
   { p: '96', pn: 'Papua Barat Daya', k: '96.71', kn: 'Kota Sorong', c: '96.71.01', cn: 'Sorong', d: '96.71.01.1001', dn: 'Klabala' }
 ];
 
+const KOORDINAT_PROVINSI_BMKG = {
+  '11': [5.55, 95.32], '12': [3.59, 98.67], '13': [-0.95, 100.35], '14': [0.51, 101.45],
+  '15': [-1.61, 103.61], '16': [-2.99, 104.76], '17': [-3.80, 102.26], '18': [-5.40, 105.26],
+  '19': [-2.13, 106.11], '21': [0.92, 104.45], '31': [-6.18, 106.83], '32': [-6.91, 107.61],
+  '33': [-6.97, 110.42], '34': [-7.79, 110.36], '35': [-7.25, 112.75], '36': [-6.12, 106.15],
+  '51': [-8.67, 115.22], '52': [-8.58, 116.12], '53': [-10.17, 123.61], '61': [-0.03, 109.34],
+  '62': [-2.21, 113.92], '63': [-3.32, 114.59], '64': [-0.50, 117.15], '65': [3.30, 117.63],
+  '71': [1.48, 124.84], '72': [-0.90, 119.87], '73': [-5.14, 119.41], '74': [-3.99, 122.51],
+  '75': [0.54, 123.06], '76': [-2.68, 118.89], '81': [-3.69, 128.18], '82': [0.79, 127.38],
+  '91': [-2.53, 140.72], '92': [-0.86, 134.06], '93': [-8.49, 140.40], '94': [-3.37, 135.50],
+  '95': [-4.10, 138.95], '96': [-0.88, 131.26]
+};
+
+function petakanKodeCuacaWMO(kodeRaw) {
+  const k = Number(kodeRaw);
+  if (k === 0) return 'Cerah';
+  if (k === 1) return 'Cerah Berawan';
+  if (k === 2) return 'Berawan Sebagian';
+  if (k === 3) return 'Berawan';
+  if (k === 45 || k === 48) return 'Berkabut';
+  if (k >= 51 && k <= 55) return 'Gerimis';
+  if (k === 56 || k === 57) return 'Gerimis Dingin';
+  if (k === 61 || k === 66) return 'Hujan Ringan';
+  if (k === 63) return 'Hujan Sedang';
+  if (k === 65 || k === 67) return 'Hujan Lebat';
+  if (k === 80) return 'Hujan Lokal Ringan';
+  if (k === 81) return 'Hujan Lokal Sedang';
+  if (k === 82) return 'Hujan Lokal Lebat';
+  if (k === 95 || k === 96 || k === 99) return 'Hujan Petir';
+  return 'Cerah Berawan';
+}
+
+function dapatkanKoordinatWilayahBMKG(adm4, infoProv = null) {
+  const cacheKoor = stateMemori.bmkgKoordinatCache || {};
+  const kode = String(adm4 || '').trim();
+  const kodeKec = formatKodeKemendagri(kode, 'kecamatan');
+  const kodeKab = formatKodeKemendagri(kode, 'kabkota');
+  const kodeProv = String(infoProv?.p || formatKodeKemendagri(kode, 'provinsi') || '').trim().slice(0, 2);
+
+  for (const k of [kode, kodeKec, kodeKab, kodeProv]) {
+    if (k && cacheKoor[k] && Number.isFinite(cacheKoor[k].lat) && Number.isFinite(cacheKoor[k].lng)) {
+      return cacheKoor[k];
+    }
+  }
+  const preset = KOORDINAT_PROVINSI_BMKG[kodeProv];
+  if (preset) return { lat: preset[0], lng: preset[1] };
+  return { lat: -7.79, lng: 110.36 };
+}
+
 function formatKodeKemendagri(kodeRaw, level) {
   const s = String(kodeRaw || '').trim();
   const d = s.replace(/\D/g, '');
@@ -843,11 +893,19 @@ async function fetchJsonDenganTimeout(url, timeoutMs = 8000) {
 
 function normalisasiDaftarWilayah(items, level) {
   if (!Array.isArray(items)) return [];
+  const cacheKoor = stateMemori.bmkgKoordinatCache || (stateMemori.bmkgKoordinatCache = {});
   return items
-    .map(item => ({
-      kode: formatKodeKemendagri(item.code || item.id || item.kode, level),
-      nama: String(item.name || item.nama || '').trim()
-    }))
+    .map(item => {
+      const kode = formatKodeKemendagri(item.code || item.id || item.kode, level);
+      const nama = String(item.name || item.nama || '').trim();
+      const lat = Number(item.lat ?? item.latitude);
+      const lng = Number(item.lng ?? item.lon ?? item.longitude);
+      if (kode && Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+        cacheKoor[kode] = { lat, lng };
+        return { kode, nama, lat, lng };
+      }
+      return { kode, nama };
+    })
     .filter(x => x.kode && x.nama)
     .sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
 }
@@ -865,15 +923,22 @@ async function ambilDaftarWilayahBMKG(level, kodeInduk = '') {
   const indukAngka = induk.replace(/\D/g, '');
   let daftar = [];
 
-  // Sumber 1: Wilayah.id (Permendagri 38 Provinsi, kode bertitik identik BMKG ADM4)
+  // Sumber 1: Emsifa API Wilayah Indonesia v2 (GitHub Pages bebas CORS, 38 Provinsi, kode ADM4 bertitik + lat/lng)
+  const indukTitik = level === 'kabkota'
+    ? formatKodeKemendagri(induk, 'provinsi')
+    : level === 'kecamatan'
+      ? formatKodeKemendagri(induk, 'kabkota')
+      : level === 'desa'
+        ? formatKodeKemendagri(induk, 'kecamatan')
+        : '';
   try {
     const urlW1 = level === 'provinsi'
-      ? 'https://wilayah.id/api/provinces.json'
+      ? 'https://www.emsifa.com/api-wilayah-indonesia/v2/provinces.json'
       : level === 'kabkota'
-        ? `https://wilayah.id/api/regencies/${encodeURIComponent(induk)}.json`
+        ? `https://www.emsifa.com/api-wilayah-indonesia/v2/regencies/${encodeURIComponent(indukTitik)}.json`
         : level === 'kecamatan'
-          ? `https://wilayah.id/api/districts/${encodeURIComponent(induk)}.json`
-          : `https://wilayah.id/api/villages/${encodeURIComponent(induk)}.json`;
+          ? `https://www.emsifa.com/api-wilayah-indonesia/v2/districts/${encodeURIComponent(indukTitik)}.json`
+          : `https://www.emsifa.com/api-wilayah-indonesia/v2/villages/${encodeURIComponent(indukTitik)}.json`;
     const json1 = await fetchJsonDenganTimeout(urlW1, 7000);
     daftar = normalisasiDaftarWilayah(json1?.data || json1, level);
   } catch (_) {}
@@ -981,19 +1046,14 @@ function perbaruiProgresBMKG(tampil, selesai = 0, total = 38, teksInfo = '') {
   if (barEl) barEl.style.width = `${pct}%`;
 }
 
-async function ambilPrakiraanDariApiBMKG(adm4, infoProv = null) {
-  const kode = String(adm4 || '').trim();
-  if (!kode) throw new Error('Kode wilayah ADM4 BMKG wajib diisi.');
-
-  const url = `https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=${encodeURIComponent(kode)}`;
-  const json = await fetchJsonDenganTimeout(url, 12000);
+function parseResponBmkgJson(json, kode, infoProv = null, sumber = 'BMKG (Proxy GAS)') {
   const lokasi = json?.lokasi || json?.data?.[0]?.lokasi || {};
   const kodeProv = String(infoProv?.p || kode.slice(0, 2)).trim().slice(0, 2);
   const presetCocok = PRESET_WILAYAH_BMKG.find(x => x.p === kodeProv);
   const namaProv = infoProv?.pn || lokasi.provinsi || presetCocok?.pn || '';
   const namaWilayah = [lokasi.desa || lokasi.kecamatan, lokasi.kotkab || namaProv].filter(Boolean).join(', ') || kode;
   const blokCuaca = json?.data?.[0]?.cuaca || [];
-  const flat = blokCuaca.flat();
+  const flat = Array.isArray(blokCuaca) ? blokCuaca.flat() : [];
   if (!flat.length) throw new Error('Data prakiraan cuaca BMKG kosong untuk kode wilayah tersebut.');
 
   const waktuSync = new Date().toISOString();
@@ -1013,15 +1073,132 @@ async function ambilPrakiraanDariApiBMKG(adm4, infoProv = null) {
         slot_waktu: slot,
         kondisi_cuaca: item.weather_desc || 'Cerah Berawan',
         kode_ikon_cuaca: String(item.weather ?? ''),
-        suhu_celcius: Number(item.t) || 28,
-        kelembapan_persen: Number(item.hu) || 75,
+        suhu_celcius: Number.isFinite(Number(item.t)) ? Math.round(Number(item.t)) : 28,
+        kelembapan_persen: Number.isFinite(Number(item.hu)) ? Math.round(Number(item.hu)) : 75,
         disinkronkan_pada: waktuSync
       });
     }
   }
   const hasil = Array.from(perTanggal.values()).slice(0, 3);
   if (!hasil.length) throw new Error('Format tanggal prakiraan cuaca BMKG tidak terbaca.');
-  return { kode, kodeProv, namaProv, namaWilayah, hasil, waktuSync };
+  return { kode, kodeProv, namaProv, namaWilayah, hasil, waktuSync, sumber };
+}
+
+async function ambilPrakiraanViaProxyGAS(kode, gasUrl, infoProv = null, timeoutMs = 15000) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(gasUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ aksi: 'bmkg_cuaca', adm4: kode }),
+      signal: ctrl ? ctrl.signal : undefined
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} proxy GAS`);
+    const payload = await res.json();
+    if (payload && payload.ok === false) {
+      const pesan = String(payload.pesan || payload.error || 'Proxy GAS menolak permintaan BMKG.');
+      const err = new Error(pesan);
+      if (/tidak dikenal|tidak didukung|invalid action|unknown/i.test(pesan)) {
+        err.gasActionUnsupported = true;
+      }
+      throw err;
+    }
+    const rawBmkg = (payload && payload.ok === true && payload.data) ? payload.data : payload;
+    return parseResponBmkgJson(rawBmkg, kode, infoProv, 'BMKG (Proxy GAS)');
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function ambilPrakiraanDariOpenMeteo(kode, infoProv = null) {
+  const kodeProv = String(infoProv?.p || kode.slice(0, 2)).trim().slice(0, 2);
+  const presetCocok = PRESET_WILAYAH_BMKG.find(x => x.p === kodeProv);
+  const presetDesa = PRESET_WILAYAH_BMKG.find(x => x.d === kode);
+  const cacheW = stateMemori.bmkgWilayahCache || {};
+  const kodeKab = formatKodeKemendagri(kode, 'kabkota');
+  const kodeKec = formatKodeKemendagri(kode, 'kecamatan');
+  const namaProv = infoProv?.pn || presetCocok?.pn || (cacheW.provinsi || []).find(x => x.kode === kodeProv)?.nama || '';
+  const namaDesaCache = (cacheW.desa?.[kodeKec] || []).find(x => x.kode === kode)?.nama || '';
+  const namaKabCache = (cacheW.kabkota?.[kodeProv] || []).find(x => x.kode === kodeKab)?.nama || '';
+  const namaWilayah = presetDesa
+    ? `${presetDesa.dn}, ${presetDesa.kn}`
+    : ([namaDesaCache, namaKabCache || namaProv].filter(Boolean).join(', ') || presetCocok?.kn || namaProv || kode);
+
+  const koor = dapatkanKoordinatWilayahBMKG(kode, infoProv);
+  const urlOM = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(koor.lat)}&longitude=${encodeURIComponent(koor.lng)}&hourly=temperature_2m,relative_humidity_2m,weather_code&timezone=Asia%2FJakarta&forecast_days=3`;
+  const json = await fetchJsonDenganTimeout(urlOM, 12000);
+  const waktuArr = json?.hourly?.time;
+  const suhuArr = json?.hourly?.temperature_2m;
+  const rhArr = json?.hourly?.relative_humidity_2m;
+  const wmoArr = json?.hourly?.weather_code;
+  if (!Array.isArray(waktuArr) || !waktuArr.length) {
+    throw new Error('Data prakiraan cuaca Open-Meteo kosong untuk koordinat wilayah tersebut.');
+  }
+
+  const waktuSync = new Date().toISOString();
+  const perTanggal = new Map();
+  for (let i = 0; i < waktuArr.length; i++) {
+    const dt = String(waktuArr[i] || '');
+    const tgl = dt.slice(0, 10);
+    if (!tgl) continue;
+    const jam = Number(dt.slice(11, 13));
+    const slot = jam < 11 ? 'Pagi' : (jam < 16 ? 'Siang' : 'Malam');
+    const prev = perTanggal.get(tgl);
+    const jarakSiang = Math.abs((Number.isFinite(jam) ? jam : 12) - 12);
+    if (!prev || jarakSiang < prev._jarak) {
+      const kodeWmo = wmoArr?.[i] ?? 1;
+      perTanggal.set(tgl, {
+        _jarak: jarakSiang,
+        row: {
+          kode_provinsi: kodeProv,
+          nama_provinsi: namaProv,
+          kode_wilayah_adm4: kode,
+          nama_wilayah: namaWilayah,
+          tanggal_prakiraan: tgl,
+          slot_waktu: slot,
+          kondisi_cuaca: petakanKodeCuacaWMO(kodeWmo),
+          kode_ikon_cuaca: String(kodeWmo),
+          suhu_celcius: Number.isFinite(Number(suhuArr?.[i])) ? Math.round(Number(suhuArr[i])) : 28,
+          kelembapan_persen: Number.isFinite(Number(rhArr?.[i])) ? Math.round(Number(rhArr[i])) : 75,
+          disinkronkan_pada: waktuSync
+        }
+      });
+    }
+  }
+  const hasil = Array.from(perTanggal.values()).map(x => x.row).slice(0, 3);
+  if (!hasil.length) throw new Error('Format tanggal prakiraan cuaca Open-Meteo tidak terbaca.');
+  return { kode, kodeProv, namaProv, namaWilayah, hasil, waktuSync, sumber: 'Open-Meteo' };
+}
+
+async function ambilPrakiraanDariApiBMKG(adm4, infoProv = null, opsi = {}) {
+  const kode = String(adm4 || '').trim();
+  if (!kode) throw new Error('Kode wilayah ADM4 BMKG wajib diisi.');
+
+  const gasUrl = String(stateMemori.pengaturan?.gas_reset_sandi_url || '').trim();
+  const statusGas = opsi?.statusGas || null;
+  const gasValid = /^https:\/\/script\.google\.com\/macros\/s\//i.test(gasUrl);
+
+  // Tier 1: API resmi BMKG melalui proxy Web App GAS (bebas CORS)
+  if (opsi?.izinkanGasProxy !== false && gasValid && !statusGas?.nonaktif) {
+    try {
+      const hasilGas = await ambilPrakiraanViaProxyGAS(kode, gasUrl, infoProv, 15000);
+      if (statusGas) statusGas.gagalBeruntun = 0;
+      return hasilGas;
+    } catch (err) {
+      if (statusGas) {
+        if (err?.gasActionUnsupported) {
+          statusGas.nonaktif = true;
+        } else {
+          statusGas.gagalBeruntun = (statusGas.gagalBeruntun || 0) + 1;
+          if (statusGas.gagalBeruntun >= 3) statusGas.nonaktif = true;
+        }
+      }
+    }
+  }
+
+  // Tier 2: Fallback otomatis Open-Meteo (bebas CORS, tanpa API key)
+  return await ambilPrakiraanDariOpenMeteo(kode, infoProv);
 }
 
 async function muatRiwayatBMKG() {
@@ -1165,6 +1342,9 @@ async function sinkronkanCuaca38Provinsi({ pemicu = 'Manual', jadwalJam = '', ta
   const totalProv = daftarTarget.length;
   let selesai = 0;
   let berhasilProv = 0;
+  let jumlahGas = 0;
+  let jumlahOpenMeteo = 0;
+  const statusGas = { nonaktif: false, gagalBeruntun: 0 };
   const daftarGagal = [];
   const semuaBaris = [];
   let infoWilayahDefault = null;
@@ -1177,11 +1357,12 @@ async function sinkronkanCuaca38Provinsi({ pemicu = 'Manual', jadwalJam = '', ta
     const indeksAntrean = { nilai: 0 };
     const ambilSatuProvinsi = async target => {
       try {
-        return await ambilPrakiraanDariApiBMKG(target.adm4, target);
-      } catch (_) {
+        return await ambilPrakiraanDariApiBMKG(target.adm4, target, { statusGas });
+      } catch (err) {
         const presetFallback = PRESET_WILAYAH_BMKG.find(x => x.p === target.p);
-        const kodeUlang = (presetFallback && presetFallback.d !== target.adm4) ? presetFallback.d : target.adm4;
-        return await ambilPrakiraanDariApiBMKG(kodeUlang, target);
+        const kodeUlang = (presetFallback && presetFallback.d !== target.adm4) ? presetFallback.d : '';
+        if (!kodeUlang) throw err;
+        return await ambilPrakiraanDariApiBMKG(kodeUlang, target, { statusGas });
       }
     };
 
@@ -1192,6 +1373,8 @@ async function sinkronkanCuaca38Provinsi({ pemicu = 'Manual', jadwalJam = '', ta
         try {
           const resProv = await ambilSatuProvinsi(target);
           berhasilProv++;
+          if (String(resProv.sumber || '').includes('GAS')) jumlahGas++;
+          else jumlahOpenMeteo++;
           semuaBaris.push(...resProv.hasil);
           if (target.p === provDefault) infoWilayahDefault = resProv;
         } catch (_) {
@@ -1210,15 +1393,19 @@ async function sinkronkanCuaca38Provinsi({ pemicu = 'Manual', jadwalJam = '', ta
 
     const gagalProv = daftarGagal.length;
     if (!semuaBaris.length) {
-      throw new Error('Gagal menarik prakiraan cuaca dari API Publik BMKG untuk seluruh 38 provinsi. Periksa koneksi internet.');
+      throw new Error('Gagal menarik prakiraan cuaca dari proxy GAS BMKG maupun Open-Meteo untuk seluruh 38 provinsi. Periksa koneksi internet.');
     }
+
+    const sumberLabel = (jumlahGas > 0 && jumlahOpenMeteo > 0)
+      ? `BMKG Proxy GAS (${jumlahGas}) + Open-Meteo (${jumlahOpenMeteo})`
+      : (jumlahGas > 0 ? 'BMKG via Proxy GAS' : 'Open-Meteo (fallback bebas CORS)');
 
     const sekarangIso = new Date().toISOString();
     const riwayatId = buatUUID();
     const statusTarik = gagalProv === 0 ? 'Selesai' : (berhasilProv > 0 ? 'Sebagian' : 'Gagal');
     const ringkasan = gagalProv === 0
-      ? `38/38 provinsi berhasil (${semuaBaris.length} baris prakiraan 3 hari)`
-      : `${berhasilProv}/${totalProv} provinsi berhasil; gagal: ${daftarGagal.slice(0, 4).join(', ')}${daftarGagal.length > 4 ? ' dll.' : ''}`;
+      ? `38/38 provinsi berhasil (${semuaBaris.length} baris prakiraan 3 hari) • ${sumberLabel}`
+      : `${berhasilProv}/${totalProv} provinsi berhasil • ${sumberLabel}; gagal: ${daftarGagal.slice(0, 4).join(', ')}${daftarGagal.length > 4 ? ' dll.' : ''}`;
 
     const recordRiwayat = {
       id: riwayatId,
@@ -1288,7 +1475,7 @@ async function sinkronkanCuaca38Provinsi({ pemicu = 'Manual', jadwalJam = '', ta
     if (stateMemori.menuAktif === 'dnc-m7') {
       isiFormPengaturanM7(false);
     }
-    return { recordRiwayat, berhasilProv, gagalProv, totalBaris: barisSiapSimpan.length };
+    return { recordRiwayat, berhasilProv, gagalProv, totalBaris: barisSiapSimpan.length, sumberLabel };
   } finally {
     stateMemori.bmkgAutoSedangJalan = false;
     if (tampilkanProgres) {
@@ -1298,7 +1485,7 @@ async function sinkronkanCuaca38Provinsi({ pemicu = 'Manual', jadwalJam = '', ta
 }
 
 async function sinkronkanCuacaBMKGManual(adm4) {
-  const { kode, kodeProv, namaProv, namaWilayah, hasil } = await ambilPrakiraanDariApiBMKG(adm4);
+  const { kode, kodeProv, namaProv, namaWilayah, hasil, sumber } = await ambilPrakiraanDariApiBMKG(adm4);
   const sekarangIso = new Date().toISOString();
   const riwayatId = buatUUID();
   const recordRiwayat = {
@@ -1312,7 +1499,7 @@ async function sinkronkanCuacaBMKGManual(adm4) {
     gagal_provinsi: 0,
     total_baris: hasil.length,
     status_tarik: 'Selesai',
-    ringkasan: `${namaWilayah} (${namaProv || kodeProv}) • ${hasil.length} hari prakiraan`,
+    ringkasan: `${namaWilayah} (${namaProv || kodeProv}) • ${hasil.length} hari prakiraan • ${sumber || 'Open-Meteo'}`,
     oleh_pengguna: stateMemori.userAktif?.nama_lengkap || stateMemori.userAktif?.email || 'Admin'
   };
   const barisSiap = hasil.map(r => ({
@@ -5227,8 +5414,8 @@ function pasangSemuaEvent() {
       isiFormPengaturanM7(false);
       tampilkanToast(
         res.gagalProv === 0
-          ? `Berhasil menarik cuaca 38/38 provinsi (${res.totalBaris} baris prakiraan disimpan).`
-          : `Penarikan selesai: ${res.berhasilProv}/38 provinsi berhasil (${res.gagalProv} gagal).`,
+          ? `Berhasil menarik cuaca 38/38 provinsi (${res.totalBaris} baris • ${res.sumberLabel || 'tersimpan'}).`
+          : `Penarikan selesai: ${res.berhasilProv}/38 provinsi berhasil (${res.gagalProv} gagal • ${res.sumberLabel || 'fallback'}).`,
         res.gagalProv === 0 ? 'sukses' : 'peringatan'
       );
     });
