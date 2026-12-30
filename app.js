@@ -443,7 +443,6 @@ function perbaruiHargaPremiumLogin() {
 
 const DAFTAR_MENU = [
   { id: 'dnc-m1', label: 'Dashboard', pendek: 'Beranda', ikon: '#icon-dashboard', roles: ['admin', 'panitia', 'peserta'] },
-  { id: 'dnc-m2', label: 'Bank Soal SKD', pendek: 'Bank Soal', ikon: '#icon-book', roles: ['admin', 'panitia'] },
   { id: 'dnc-m3', label: 'Paket & Jadwal', pendek: 'Paket', ikon: '#icon-package', roles: ['admin', 'panitia'] },
   { id: 'dnc-m4', label: 'Ruang Ujian CAT', pendek: 'Ujian CAT', ikon: '#icon-cat', roles: ['admin', 'peserta'] },
   { id: 'dnc-m5', label: 'Monitoring & Rekap', pendek: 'Monitoring', ikon: '#icon-monitor', roles: ['admin', 'panitia'] },
@@ -3567,7 +3566,6 @@ async function bukaMenu(menuId) {
 
   try {
     if (menuId === 'dnc-m1') await muatMenuM1();
-    else if (menuId === 'dnc-m2') await muatMenuM2();
     else if (menuId === 'dnc-m3') await muatMenuM3();
     else if (menuId === 'dnc-m4') await muatMenuM4();
     else if (menuId === 'dnc-m5') await muatMenuM5();
@@ -3837,7 +3835,7 @@ async function renderDashboardPengelola() {
   const lulusPg = sesiSelesai.filter(s => s.status_passing_grade === 'Lulus PG').length;
   const persenPg = sesiSelesai.length ? Math.round((lulusPg / sesiSelesai.length) * 100) : 0;
 
-  document.getElementById('dnc-m1-subjudul').textContent = 'Ringkasan operasional Bank Soal, Paket Tryout, peserta Gratis/Premium, dan kelulusan Passing Grade SKD.';
+  document.getElementById('dnc-m1-subjudul').textContent = 'Ringkasan operasional Paket Tryout, total soal aktif, peserta Gratis/Premium, dan kelulusan Passing Grade SKD.';
   document.getElementById('dnc-m1-upgrade-slot')?.classList.add('dnc-disembunyikan');
   document.getElementById('dnc-m1-fasilitas')?.classList.add('dnc-disembunyikan');
   document.getElementById('dnc-m1-gamifikasi').classList.add('dnc-disembunyikan');
@@ -3849,7 +3847,7 @@ async function renderDashboardPengelola() {
       <div class="dnc-kpi-ket">Gratis ${pesertaGratis} • Premium ${pesertaPremium}${menungguUpgrade ? ` • ${menungguUpgrade} pengajuan` : ''}</div>
     </div>
     <div class="dnc-kpi-kartu">
-      <div class="dnc-kpi-label">Bank Soal Aktif</div>
+      <div class="dnc-kpi-label">Total Soal Paket Aktif</div>
       <div class="dnc-kpi-nilai">${soalAktif.length}</div>
       <div class="dnc-kpi-ket">TWK ${jmlTwk} • TIU ${jmlTiu} • TKP ${jmlTkp}</div>
     </div>
@@ -4464,278 +4462,7 @@ async function gambarGrafikM1(konfig1, konfig2) {
   } catch (_) {}
 }
 // ===== AKHIR BLOK: DNC_M1_DASHBOARD =====
-// ===== BLOK: DNC_M2_BANK_SOAL =====
-async function muatMenuM2(paksa = false) {
-  if (!stateMemori.sudahDimuat.m2 || paksa) {
-    stateMemori.bankSoal = await DB.daftarBankSoal();
-    stateMemori.sudahDimuat.m2 = true;
-  }
-  renderTabelM2();
-}
-
-function renderTabelM2() {
-  const q = teks(document.getElementById('m2-cari')?.value.trim());
-  const fSub = document.getElementById('m2-filter-subtes')?.value || '';
-  const fKes = document.getElementById('m2-filter-kesulitan')?.value || '';
-  const fStat = document.getElementById('m2-filter-status')?.value || '';
-
-  const filtered = stateMemori.bankSoal.filter(s => {
-    if (fSub && s.subtes !== fSub) return false;
-    if (fKes && s.tingkat_kesulitan !== fKes) return false;
-    if (fStat === 'aktif' && !s.status_aktif) return false;
-    if (fStat === 'arsip' && s.status_aktif) return false;
-    if (q) {
-      const gabung = `${s.kode_soal} ${s.topik_materi} ${s.pertanyaan} ${s.subtes}`;
-      if (!teks(gabung).includes(q)) return false;
-    }
-    return true;
-  });
-
-  const tbody = document.getElementById('m2-tbody');
-  if (!tbody) return;
-  if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="dnc-tabel-kosong">Belum ada soal yang sesuai filter.</td></tr>`;
-    return;
-  }
-
-  tbody.innerHTML = filtered.map(s => {
-    const ringkasTanya = String(s.pertanyaan || '').length > 90
-      ? `${String(s.pertanyaan).slice(0, 90)}...`
-      : s.pertanyaan;
-    const infoBobot = s.subtes === 'TKP'
-      ? `A:${s.bobot_a} B:${s.bobot_b} C:${s.bobot_c} D:${s.bobot_d} E:${s.bobot_e}`
-      : `Kunci: ${esc(s.kunci_jawaban || '-')} (5 pt)`;
-    const badgeSub = s.subtes === 'TWK' ? 'dnc-badge-primer' : (s.subtes === 'TIU' ? 'dnc-badge-peringatan' : 'dnc-badge-sukses');
-    const badgeStat = s.status_aktif ? 'dnc-badge-sukses' : 'dnc-badge-netral';
-
-    return `
-      <tr>
-        <td data-label="Kode"><strong>${esc(s.kode_soal)}</strong></td>
-        <td data-label="Subtes"><span class="dnc-badge ${badgeSub}">${esc(s.subtes)}</span></td>
-        <td data-label="Topik Materi">${esc(s.topik_materi || '-')}</td>
-        <td data-label="Pertanyaan">${esc(ringkasTanya)}</td>
-        <td data-label="Kesulitan">${esc(s.tingkat_kesulitan || 'Sedang')}</td>
-        <td data-label="Kunci / Bobot"><small>${infoBobot}</small></td>
-        <td data-label="Status"><span class="dnc-badge ${badgeStat}">${s.status_aktif ? 'Aktif' : 'Arsip'}</span></td>
-        <td data-label="Aksi">
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" data-m2-edit="${esc(s.id)}">Edit</button>
-            ${s.status_aktif
-              ? `<button type="button" class="dnc-btn dnc-btn-bahaya dnc-btn-kecil" data-m2-hapus="${esc(s.id)}">Hapus</button>`
-              : `<button type="button" class="dnc-btn dnc-btn-aksen dnc-btn-kecil" data-m2-pulihkan="${esc(s.id)}">Aktifkan</button>`
-            }
-          </div>
-        </td>
-      </tr>
-    `;
-  }).join('');
-
-  tbody.querySelectorAll('[data-m2-edit]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const soal = stateMemori.bankSoal.find(x => x.id === btn.dataset.m2Edit);
-      if (soal) bukaModalFormSoal(soal);
-    });
-  });
-
-  tbody.querySelectorAll('[data-m2-hapus]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const soal = stateMemori.bankSoal.find(x => x.id === btn.dataset.m2Hapus);
-      if (!soal) return;
-      const ya = await konfirmasiAksi(
-        'Hapus / Arsipkan Soal?',
-        `Soal "${soal.kode_soal}" akan dihapus permanen jika belum dipakai di paket/ujian, atau otomatis diarsipkan jika sudah terpakai.`
-      );
-      if (!ya) return;
-      try {
-        const res = await DB.hapusAtauArsipSoal(soal.id);
-        tampilkanToast(res.mode === 'arsip' ? 'Soal sudah terpakai, status diubah ke Arsip.' : 'Soal berhasil dihapus.', 'sukses');
-        stateMemori.sudahDimuat.m1 = false;
-        await muatMenuM2(true);
-      } catch (e) {
-        tampilkanToast(e.message, 'error');
-      }
-    });
-  });
-
-  tbody.querySelectorAll('[data-m2-pulihkan]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      try {
-        await DB.simpanSoal({ status_aktif: true }, btn.dataset.m2Pulihkan);
-        tampilkanToast('Soal kembali diaktifkan.', 'sukses');
-        await muatMenuM2(true);
-      } catch (e) {
-        tampilkanToast(e.message, 'error');
-      }
-    });
-  });
-}
-
-function bukaModalFormSoal(dataEdit = null) {
-  const isEdit = Boolean(dataEdit);
-  const subtesAwal = dataEdit?.subtes || 'TWK';
-  const kodeDefault = dataEdit?.kode_soal || `${subtesAwal}-${String(stateMemori.bankSoal.length + 1).padStart(3, '0')}`;
-
-  bukaModal({
-    judul: isEdit ? `Edit Soal (${dataEdit.kode_soal})` : 'Tambah Soal SKD Baru',
-    lebar: true,
-    isiHtml: `
-      <form id="form-m2-soal" novalidate>
-        <div class="dnc-form-grid-3">
-          <div class="dnc-grup-form">
-            <label for="fsoal-kode" class="dnc-label dnc-label-wajib">Kode Soal</label>
-            <input type="text" id="fsoal-kode" class="dnc-input" value="${esc(kodeDefault)}" required>
-          </div>
-          <div class="dnc-grup-form">
-            <label for="fsoal-subtes" class="dnc-label dnc-label-wajib">Subtes</label>
-            <select id="fsoal-subtes" class="dnc-select" required>
-              <option value="TWK" ${subtesAwal === 'TWK' ? 'selected' : ''}>TWK (Benar 5 / Salah 0)</option>
-              <option value="TIU" ${subtesAwal === 'TIU' ? 'selected' : ''}>TIU (Benar 5 / Salah 0)</option>
-              <option value="TKP" ${subtesAwal === 'TKP' ? 'selected' : ''}>TKP (Bobot 1–5)</option>
-            </select>
-          </div>
-          <div class="dnc-grup-form">
-            <label for="fsoal-kesulitan" class="dnc-label">Tingkat Kesulitan</label>
-            <select id="fsoal-kesulitan" class="dnc-select">
-              <option value="Mudah" ${dataEdit?.tingkat_kesulitan === 'Mudah' ? 'selected' : ''}>Mudah</option>
-              <option value="Sedang" ${!dataEdit || dataEdit.tingkat_kesulitan === 'Sedang' ? 'selected' : ''}>Sedang</option>
-              <option value="Sulit" ${dataEdit?.tingkat_kesulitan === 'Sulit' ? 'selected' : ''}>Sulit</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="dnc-form-grid-2">
-          <div class="dnc-grup-form">
-            <label for="fsoal-topik" class="dnc-label dnc-label-wajib">Topik Materi</label>
-            <input type="text" id="fsoal-topik" class="dnc-input" placeholder="Contoh: Pilar Negara / Silogisme / Pelayanan Publik" value="${esc(dataEdit?.topik_materi || '')}" required>
-          </div>
-          <div class="dnc-grup-form">
-            <label for="fsoal-gambar" class="dnc-label">URL Gambar Soal (Opsional)</label>
-            <input type="url" id="fsoal-gambar" class="dnc-input" placeholder="https://..." value="${esc(dataEdit?.url_gambar || '')}">
-          </div>
-        </div>
-
-        <div class="dnc-grup-form">
-          <label for="fsoal-pertanyaan" class="dnc-label dnc-label-wajib">Teks Pertanyaan</label>
-          <textarea id="fsoal-pertanyaan" class="dnc-input" rows="3" required>${esc(dataEdit?.pertanyaan || '')}</textarea>
-        </div>
-
-        <div class="dnc-form-grid-2">
-          <div class="dnc-grup-form">
-            <label for="fsoal-a" class="dnc-label dnc-label-wajib">Opsi A</label>
-            <input type="text" id="fsoal-a" class="dnc-input" value="${esc(dataEdit?.opsi_a || '')}" required>
-          </div>
-          <div class="dnc-grup-form">
-            <label for="fsoal-b" class="dnc-label dnc-label-wajib">Opsi B</label>
-            <input type="text" id="fsoal-b" class="dnc-input" value="${esc(dataEdit?.opsi_b || '')}" required>
-          </div>
-          <div class="dnc-grup-form">
-            <label for="fsoal-c" class="dnc-label dnc-label-wajib">Opsi C</label>
-            <input type="text" id="fsoal-c" class="dnc-input" value="${esc(dataEdit?.opsi_c || '')}" required>
-          </div>
-          <div class="dnc-grup-form">
-            <label for="fsoal-d" class="dnc-label dnc-label-wajib">Opsi D</label>
-            <input type="text" id="fsoal-d" class="dnc-input" value="${esc(dataEdit?.opsi_d || '')}" required>
-          </div>
-        </div>
-
-        <div class="dnc-grup-form">
-          <label for="fsoal-e" class="dnc-label dnc-label-wajib">Opsi E</label>
-          <input type="text" id="fsoal-e" class="dnc-input" value="${esc(dataEdit?.opsi_e || '')}" required>
-        </div>
-
-        <div id="fsoal-blok-kunci" class="dnc-grup-form ${subtesAwal === 'TKP' ? 'dnc-disembunyikan' : ''}">
-          <label for="fsoal-kunci" class="dnc-label dnc-label-wajib">Kunci Jawaban (TWK/TIU)</label>
-          <select id="fsoal-kunci" class="dnc-select">
-            ${['A', 'B', 'C', 'D', 'E'].map(h => `<option value="${h}" ${(dataEdit?.kunci_jawaban || 'A') === h ? 'selected' : ''}>Opsi ${h}</option>`).join('')}
-          </select>
-        </div>
-
-        <div id="fsoal-blok-bobot" class="${subtesAwal === 'TKP' ? '' : 'dnc-disembunyikan'}">
-          <label class="dnc-label dnc-label-wajib">Bobot Nilai Opsi TKP (Skala 1–5)</label>
-          <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px;">
-            ${['a', 'b', 'c', 'd', 'e'].map((h, i) => `
-              <div>
-                <small style="display:block;margin-bottom:4px;font-weight:600;">Opsi ${h.toUpperCase()}</small>
-                <input type="number" id="fsoal-bobot-${h}" class="dnc-input" min="1" max="5" value="${esc(dataEdit ? (dataEdit['bobot_' + h] || (i + 1)) : (i + 1))}">
-              </div>
-            `).join('')}
-          </div>
-        </div>
-
-        <div class="dnc-grup-form">
-          <label for="fsoal-pembahasan" class="dnc-label">Pembahasan Materi</label>
-          <textarea id="fsoal-pembahasan" class="dnc-input" rows="3" placeholder="Penjelasan kunci jawaban atau rasional bobot TKP...">${esc(dataEdit?.pembahasan || '')}</textarea>
-        </div>
-      </form>
-    `,
-    aksiHtml: `
-      <button type="button" class="dnc-btn dnc-btn-sekunder" id="btn-fsoal-batal">Batal</button>
-      <button type="button" class="dnc-btn dnc-btn-primer" id="btn-fsoal-simpan">${isEdit ? 'Simpan Perubahan' : 'Simpan Soal'}</button>
-    `
-  });
-
-  const selSub = document.getElementById('fsoal-subtes');
-  const blokKunci = document.getElementById('fsoal-blok-kunci');
-  const blokBobot = document.getElementById('fsoal-blok-bobot');
-  selSub.addEventListener('change', () => {
-    const isTkp = selSub.value === 'TKP';
-    blokKunci.classList.toggle('dnc-disembunyikan', isTkp);
-    blokBobot.classList.toggle('dnc-disembunyikan', !isTkp);
-  });
-
-  document.getElementById('btn-fsoal-batal').addEventListener('click', tutupModal);
-  document.getElementById('btn-fsoal-simpan').addEventListener('click', async function () {
-    const kode = document.getElementById('fsoal-kode').value.trim();
-    const subtes = selSub.value;
-    const topik = document.getElementById('fsoal-topik').value.trim();
-    const pertanyaan = document.getElementById('fsoal-pertanyaan').value.trim();
-    const opsi_a = document.getElementById('fsoal-a').value.trim();
-    const opsi_b = document.getElementById('fsoal-b').value.trim();
-    const opsi_c = document.getElementById('fsoal-c').value.trim();
-    const opsi_d = document.getElementById('fsoal-d').value.trim();
-    const opsi_e = document.getElementById('fsoal-e').value.trim();
-
-    if (!kode || !topik || !pertanyaan || !opsi_a || !opsi_b || !opsi_c || !opsi_d || !opsi_e) {
-      tampilkanToast('Mohon lengkapi semua kolom wajib soal dan opsi A–E.', 'peringatan');
-      return;
-    }
-
-    let kunci = '';
-    let bobot = { bobot_a: 0, bobot_b: 0, bobot_c: 0, bobot_d: 0, bobot_e: 0 };
-    if (subtes === 'TKP') {
-      ['a', 'b', 'c', 'd', 'e'].forEach(h => {
-        bobot[`bobot_${h}`] = Math.min(5, Math.max(1, Number(document.getElementById(`fsoal-bobot-${h}`).value) || 1));
-      });
-    } else {
-      kunci = document.getElementById('fsoal-kunci').value;
-      bobot[`bobot_${kunci.toLowerCase()}`] = 5;
-    }
-
-    const payload = {
-      kode_soal: kode,
-      subtes,
-      topik_materi: topik,
-      tingkat_kesulitan: document.getElementById('fsoal-kesulitan').value,
-      pertanyaan,
-      url_gambar: document.getElementById('fsoal-gambar').value.trim(),
-      opsi_a, opsi_b, opsi_c, opsi_d, opsi_e,
-      kunci_jawaban: kunci,
-      ...bobot,
-      pembahasan: document.getElementById('fsoal-pembahasan').value.trim(),
-      dibuat_oleh: dataEdit?.dibuat_oleh || stateMemori.userAktif?.id || null,
-      status_aktif: dataEdit ? dataEdit.status_aktif : true
-    };
-
-    await denganLoading(this, 'Menyimpan...', async () => {
-      await DB.simpanSoal(payload, dataEdit?.id || null);
-      tutupModal();
-      tampilkanToast(isEdit ? 'Soal berhasil diperbarui.' : 'Soal baru berhasil ditambahkan.', 'sukses');
-      stateMemori.sudahDimuat.m1 = false;
-      await muatMenuM2(true);
-    });
-  });
-}
-
+// ===== BLOK: DNC_HELPER_CSV =====
 function parseCsvSederhana(teksCsv) {
   const baris = [];
   let kolom = [];
@@ -4766,112 +4493,7 @@ function parseCsvSederhana(teksCsv) {
   }
   return baris;
 }
-
-function bukaModalImporSoal() {
-  bukaModal({
-    judul: 'Impor Pintar Bank Soal (CSV)',
-    lebar: true,
-    isiHtml: `
-      <div class="dnc-grup-form">
-        <p style="font-size:13.5px;color:var(--text-muted);margin-bottom:10px;">
-          Unggah file <code>.csv</code> atau tempel data CSV dengan urutan kolom:<br>
-          <code>kode_soal,subtes,topik_materi,tingkat_kesulitan,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,opsi_e,kunci_atau_bobot,pembahasan</code>
-        </p>
-        <p style="font-size:12.5px;color:var(--text-muted);margin-bottom:12px;">
-          • Untuk <b>TWK/TIU</b>, isi kolom <code>kunci_atau_bobot</code> dengan huruf kunci (misal <code>B</code>).<br>
-          • Untuk <b>TKP</b>, isi dengan 5 bobot dipisah tanda hubung (misal <code>1-3-4-5-2</code>).
-        </p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-          <button type="button" id="btn-unduh-template-soal" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil">Unduh Template CSV</button>
-          <input type="file" id="inp-file-csv-soal" accept=".csv,text/csv" class="dnc-input" style="max-width:280px;padding:6px 10px;">
-        </div>
-        <label for="txt-csv-soal" class="dnc-label">Atau Tempel Teks CSV Langsung</label>
-        <textarea id="txt-csv-soal" class="dnc-input" rows="7" placeholder="kode_soal,subtes,topik_materi,tingkat_kesulitan,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,opsi_e,kunci_atau_bobot,pembahasan"></textarea>
-        <div id="info-impor-soal" class="dnc-bantuan-input" style="margin-top:8px;"></div>
-      </div>
-    `,
-    aksiHtml: `
-      <button type="button" class="dnc-btn dnc-btn-sekunder" id="btn-impor-batal">Batal</button>
-      <button type="button" class="dnc-btn dnc-btn-primer" id="btn-impor-eksekusi">Impor Soal Sekarang</button>
-    `
-  });
-
-  document.getElementById('btn-unduh-template-soal').addEventListener('click', () => {
-    const contoh = [
-      'kode_soal,subtes,topik_materi,tingkat_kesulitan,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,opsi_e,kunci_atau_bobot,pembahasan',
-      'TIU-001,TIU,Deret Angka,Mudah,"Lanjutan deret 2, 6, 12, 20, 30 adalah...",38,40,42,44,46,C,"Pola penambahan +4, +6, +8, +10, +12 sehingga 30 + 12 = 42."',
-      'TKP-002,TKP,Jejaring Kerja,Sedang,"Rekan lintas divisi meminta data mendesak saat Anda sedang fokus laporan.",Menolak halus,Memberikan besok,Meminta atasan memutuskan,Berkoordinasi jadwal agar keduanya selesai tepat waktu,Mengabaikan pesan,1-2-3-5-1,"Sikap kolaboratif dan manajemen prioritas mendapat poin tertinggi."'
-    ].join('\n');
-    unduhFileTeks('template_bank_soal_skd.csv', '\uFEFF' + contoh, 'text/csv;charset=utf-8;');
-  });
-
-  document.getElementById('inp-file-csv-soal').addEventListener('change', async e => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    const isi = await f.text();
-    document.getElementById('txt-csv-soal').value = isi;
-    document.getElementById('info-impor-soal').textContent = `File "${f.name}" dimuat. Siap diproses.`;
-  });
-
-  document.getElementById('btn-impor-batal').addEventListener('click', tutupModal);
-  document.getElementById('btn-impor-eksekusi').addEventListener('click', async function () {
-    const mentah = document.getElementById('txt-csv-soal').value.trim();
-    if (!mentah) {
-      tampilkanToast('Tempel atau unggah data CSV terlebih dahulu.', 'peringatan');
-      return;
-    }
-    const rows = parseCsvSederhana(mentah);
-    if (rows.length < 2) {
-      tampilkanToast('Minimal harus ada 1 baris header dan 1 baris data soal.', 'peringatan');
-      return;
-    }
-
-    const daftarPayload = [];
-    for (let i = 1; i < rows.length; i++) {
-      const r = rows[i];
-      if (r.length < 11) continue;
-      const [kode, subRaw, topik, kes, tanya, a, b, c, d, e, kunciBobot, bahas] = r;
-      const subtes = ['TWK', 'TIU', 'TKP'].includes(String(subRaw).toUpperCase()) ? String(subRaw).toUpperCase() : 'TWK';
-      let kunci = '';
-      let bobot = { bobot_a: 0, bobot_b: 0, bobot_c: 0, bobot_d: 0, bobot_e: 0 };
-      if (subtes === 'TKP') {
-        const nums = String(kunciBobot || '1-2-3-4-5').split(/[-|/]/).map(n => Math.min(5, Math.max(1, Number(n) || 1)));
-        bobot = { bobot_a: nums[0] || 1, bobot_b: nums[1] || 2, bobot_c: nums[2] || 3, bobot_d: nums[3] || 4, bobot_e: nums[4] || 5 };
-      } else {
-        kunci = ['A', 'B', 'C', 'D', 'E'].includes(String(kunciBobot).toUpperCase()) ? String(kunciBobot).toUpperCase() : 'A';
-        bobot[`bobot_${kunci.toLowerCase()}`] = 5;
-      }
-      daftarPayload.push({
-        kode_soal: kode || `${subtes}-IMP-${Date.now()}-${i}`,
-        subtes,
-        topik_materi: topik || 'Umum',
-        tingkat_kesulitan: ['Mudah', 'Sedang', 'Sulit'].includes(kes) ? kes : 'Sedang',
-        pertanyaan: tanya,
-        url_gambar: '',
-        opsi_a: a, opsi_b: b, opsi_c: c, opsi_d: d, opsi_e: e,
-        kunci_jawaban: kunci,
-        ...bobot,
-        pembahasan: bahas || '',
-        dibuat_oleh: stateMemori.userAktif?.id || null,
-        status_aktif: true
-      });
-    }
-
-    if (!daftarPayload.length) {
-      tampilkanToast('Tidak ada baris soal valid yang dapat dibaca.', 'error');
-      return;
-    }
-
-    await denganLoading(this, 'Mengimpor...', async () => {
-      const hasil = await DB.imporBanyakSoal(daftarPayload);
-      tutupModal();
-      tampilkanToast(`${hasil.length} soal berhasil diimpor ke Bank Soal.`, 'sukses');
-      stateMemori.sudahDimuat.m1 = false;
-      await muatMenuM2(true);
-    });
-  });
-}
-// ===== AKHIR BLOK: DNC_M2_BANK_SOAL =====
+// ===== AKHIR BLOK: DNC_HELPER_CSV =====
 
 // ===== BLOK: DNC_M3_PAKET_TRYOUT =====
 async function muatMenuM3(paksa = false) {
@@ -5572,7 +5194,7 @@ function bukaModalUploadPaketSoal(paketTarget = null) {
             <input type="file" id="inp-upk-file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
             <span class="dnc-paket-upload-ikon"><svg class="dnc-ikon"><use href="#icon-upload"></use></svg></span>
             <span class="dnc-paket-upload-teks-utama">Klik atau tarik file CSV / Excel ke sini</span>
-            <span class="dnc-paket-upload-teks-sub">Format 12 kolom standar DNC • Otomatis simpan ke Bank Soal &amp; petakan ke paket</span>
+            <span class="dnc-paket-upload-teks-sub">Format 12 kolom standar DNC • Otomatis simpan soal &amp; petakan ke paket</span>
           </label>
 
           <div id="upk-file-info" class="dnc-paket-upload-file-info dnc-disembunyikan"></div>
@@ -5809,7 +5431,7 @@ function bukaModalUploadPaketSoal(paketTarget = null) {
         perbaruiDuplikat: true
       });
       if (!soalTersimpan.length) {
-        throw new Error('Soal gagal disimpan ke Bank Soal.');
+        throw new Error('Soal gagal disimpan ke sistem.');
       }
 
       const petaSoalObj = new Map();
@@ -5838,7 +5460,6 @@ function bukaModalUploadPaketSoal(paketTarget = null) {
         'sukses'
       );
       stateMemori.sudahDimuat.m1 = false;
-      stateMemori.sudahDimuat.m2 = false;
       stateMemori.sudahDimuat.m4 = false;
       await muatMenuM3(true);
     });
@@ -7648,14 +7269,6 @@ function pasangSemuaEvent() {
   // M1 Dashboard
   document.getElementById('btn-m1-muat-ulang').addEventListener('click', async function () {
     await denganLoading(this, 'Memuat...', () => muatMenuM1(true));
-  });
-
-  // M2 Bank Soal
-  document.getElementById('btn-m2-tambah').addEventListener('click', () => bukaModalFormSoal(null));
-  document.getElementById('btn-m2-impor').addEventListener('click', bukaModalImporSoal);
-  ['m2-cari', 'm2-filter-subtes', 'm2-filter-kesulitan', 'm2-filter-status'].forEach(id => {
-    const el = document.getElementById(id);
-    el.addEventListener(id === 'm2-cari' ? 'input' : 'change', renderTabelM2);
   });
 
   // M3 Paket Tryout

@@ -564,68 +564,6 @@
           </div>
         </section>
 
-        <!-- DNC-M2: Bank Soal SKD -->
-        <section id="sec-dnc-m2" class="dnc-seksi dnc-disembunyikan">
-          <div class="dnc-kepala-halaman">
-            <div>
-              <h1 class="dnc-judul-halaman">Bank Soal SKD</h1>
-              <p class="dnc-subjudul-halaman">Kelola pustaka soal TWK, TIU, dan TKP lengkap dengan bobot nilai dan pembahasan.</p>
-            </div>
-            <div class="dnc-aksi-halaman">
-              <button type="button" id="btn-m2-impor" class="dnc-btn dnc-btn-sekunder">
-                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-upload"></use></svg>
-                <span>Impor Pintar</span>
-              </button>
-              <button type="button" id="btn-m2-tambah" class="dnc-btn dnc-btn-primer">
-                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-plus"></use></svg>
-                <span>Tambah Soal</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="dnc-toolbar">
-            <div class="dnc-cari-bungkus">
-              <svg class="dnc-ikon dnc-ikon-sm dnc-cari-ikon"><use href="#icon-search"></use></svg>
-              <input type="search" id="m2-cari" class="dnc-input" placeholder="Cari kode soal, topik, atau isi pertanyaan...">
-            </div>
-            <select id="m2-filter-subtes" class="dnc-select dnc-filter-select">
-              <option value="">Semua Subtes</option>
-              <option value="TWK">TWK</option>
-              <option value="TIU">TIU</option>
-              <option value="TKP">TKP</option>
-            </select>
-            <select id="m2-filter-kesulitan" class="dnc-select dnc-filter-select">
-              <option value="">Semua Kesulitan</option>
-              <option value="Mudah">Mudah</option>
-              <option value="Sedang">Sedang</option>
-              <option value="Sulit">Sulit</option>
-            </select>
-            <select id="m2-filter-status" class="dnc-select dnc-filter-select">
-              <option value="aktif">Aktif</option>
-              <option value="arsip">Arsip</option>
-              <option value="">Semua Status</option>
-            </select>
-          </div>
-
-          <div class="dnc-pembungkus-tabel">
-            <table class="dnc-tabel">
-              <thead>
-                <tr>
-                  <th>Kode</th>
-                  <th>Subtes</th>
-                  <th>Topik Materi</th>
-                  <th>Pertanyaan</th>
-                  <th>Kesulitan</th>
-                  <th>Kunci / Bobot</th>
-                  <th>Status</th>
-                  <th>Aksi</th>
-                </tr>
-              </thead>
-              <tbody id="m2-tbody"></tbody>
-            </table>
-          </div>
-        </section>
-
         <!-- DNC-M3: Paket & Jadwal Tryout -->
         <section id="sec-dnc-m3" class="dnc-seksi dnc-disembunyikan">
           <div class="dnc-kepala-halaman">
@@ -1417,6 +1355,6 @@
   <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
   <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
 
-  <script type="module" src="./app.js?v=11"></script>
+  <script type="module" src="./app.js?v=12"></script>
 </body>
 </html>
