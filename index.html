@@ -8,7 +8,7 @@
   <meta name="description" content="Sistem Tryout CAT CPNS - Platform Simulasi SKD TWK, TIU, dan TKP DigitalNetCare">
   <title>Sistem Tryout CAT CPNS</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%234F46E5'/%3E%3Ctext x='96' y='114' font-family='sans-serif' font-weight='700' font-size='64' fill='%23FFFFFF' text-anchor='middle'%3ECAT%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css?v=8">
+  <link rel="stylesheet" href="./style.css?v=9">
 </head>
 <body class="dnc-is-guest">
 
@@ -631,9 +631,13 @@
           <div class="dnc-kepala-halaman">
             <div>
               <h1 class="dnc-judul-halaman">Paket &amp; Jadwal Tryout</h1>
-              <p class="dnc-subjudul-halaman">Atur paket simulasi SKD, nilai ambang batas, jadwal aktif, token akses, dan pemetaan soal.</p>
+              <p class="dnc-subjudul-halaman">Atur paket simulasi SKD, nilai ambang batas, jadwal aktif, token akses, unggah paket soal langsung (CSV/Excel), dan pemetaan soal.</p>
             </div>
             <div class="dnc-aksi-halaman">
+              <button type="button" id="btn-m3-upload-paket" class="dnc-btn dnc-btn-sekunder">
+                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-upload"></use></svg>
+                <span>Upload Paket Soal</span>
+              </button>
               <button type="button" id="btn-m3-tambah" class="dnc-btn dnc-btn-primer">
                 <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-plus"></use></svg>
                 <span>Tambah Paket</span>
@@ -1413,6 +1417,6 @@
   <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
   <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
 
-  <script type="module" src="./app.js?v=10"></script>
+  <script type="module" src="./app.js?v=11"></script>
 </body>
 </html>

@@ -34,7 +34,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_5x3rIZJ9wTL1aLTPMYyEnQ_oWEv02CF";
 
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       const swKode = `
-        const CACHE_DNC = 'dnc-cat-cpns-v2';
+        const CACHE_DNC = 'dnc-cat-cpns-v3';
         self.addEventListener('install', e => { self.skipWaiting(); });
         self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
         self.addEventListener('fetch', e => {
@@ -307,6 +307,33 @@ function muatChartJs() {
     document.head.appendChild(sc);
   });
   return janjiChartJs;
+}
+
+let janjiSheetJs = null;
+function muatSheetJs() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (janjiSheetJs) return janjiSheetJs;
+  const sumberCdn = [
+    'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+    'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js'
+  ];
+  janjiSheetJs = new Promise((resolve, reject) => {
+    let idx = 0;
+    const cobaMuat = () => {
+      if (window.XLSX) return resolve(window.XLSX);
+      if (idx >= sumberCdn.length) {
+        janjiSheetJs = null;
+        return reject(new Error('Gagal memuat pustaka Excel (SheetJS). Pastikan koneksi internet stabil atau gunakan format CSV.'));
+      }
+      const sc = document.createElement('script');
+      sc.src = sumberCdn[idx++];
+      sc.onload = () => (window.XLSX ? resolve(window.XLSX) : cobaMuat());
+      sc.onerror = () => { sc.remove(); cobaMuat(); };
+      document.head.appendChild(sc);
+    };
+    cobaMuat();
+  });
+  return janjiSheetJs;
 }
 
 function hitungLevelXp(xp) {
@@ -2245,23 +2272,74 @@ const DB = {
     return data;
   },
 
-  async imporBanyakSoal(daftarPayload) {
+  async imporBanyakSoal(daftarPayload, opsi = {}) {
+    const { kembalikanSemua = false, perbaruiDuplikat = false } = opsi || {};
+    const unikMap = new Map();
+    for (const p of daftarPayload || []) {
+      const k = teks(p.kode_soal);
+      if (!k) continue;
+      unikMap.set(k, p);
+    }
+    const daftarUnik = Array.from(unikMap.values());
+    if (!daftarUnik.length) return [];
+
     if (IS_PREVIEW) {
-      const kodeAda = new Set(memoriPreview.bank_soal.map(s => teks(s.kode_soal)));
-      const masuk = [];
-      for (const p of daftarPayload) {
-        if (kodeAda.has(teks(p.kode_soal))) continue;
-        kodeAda.add(teks(p.kode_soal));
+      const hasil = [];
+      for (const p of daftarUnik) {
+        const idxAda = memoriPreview.bank_soal.findIndex(s => teks(s.kode_soal) === teks(p.kode_soal));
+        if (idxAda >= 0) {
+          if (perbaruiDuplikat) {
+            memoriPreview.bank_soal[idxAda] = { ...memoriPreview.bank_soal[idxAda], ...p };
+          }
+          if (kembalikanSemua) hasil.push(memoriPreview.bank_soal[idxAda]);
+          continue;
+        }
         const item = { id: buatUUID(), dibuat_pada: new Date().toISOString(), ...p };
         memoriPreview.bank_soal.unshift(item);
-        masuk.push(item);
+        hasil.push(item);
       }
-      return masuk;
+      return hasil;
     }
+
     const sb = await inisialisasiSupabase();
-    const { data, error } = await sb.from('bank_soal').insert(daftarPayload).select();
-    if (error) throw new Error(terjemahkanErrorPg(error));
-    return data || [];
+    const ukuranBatch = 50;
+    const hasilTotal = [];
+    for (let i = 0; i < daftarUnik.length; i += ukuranBatch) {
+      const batch = daftarUnik.slice(i, i + ukuranBatch);
+      if (perbaruiDuplikat) {
+        const { data, error } = await sb.from('bank_soal').upsert(batch, { onConflict: 'kode_soal' }).select();
+        if (!error) {
+          hasilTotal.push(...(data || []));
+          continue;
+        }
+      }
+      const resIns = await sb.from('bank_soal').insert(batch).select();
+      if (!resIns.error) {
+        hasilTotal.push(...(resIns.data || []));
+        continue;
+      }
+      if (String(resIns.error.code || '') === '23505') {
+        const daftarKode = batch.map(b => b.kode_soal);
+        const { data: adaDb, error: errCek } = await sb.from('bank_soal').select('*').in('kode_soal', daftarKode);
+        if (errCek) throw new Error(terjemahkanErrorPg(errCek));
+        const mapAda = new Map((adaDb || []).map(x => [teks(x.kode_soal), x]));
+        const baru = batch.filter(b => !mapAda.has(teks(b.kode_soal)));
+        if (baru.length) {
+          const { data: insBaru, error: errBaru } = await sb.from('bank_soal').insert(baru).select();
+          if (errBaru) throw new Error(terjemahkanErrorPg(errBaru));
+          hasilTotal.push(...(insBaru || []));
+        }
+        if (kembalikanSemua) {
+          for (const b of batch) {
+            const lama = mapAda.get(teks(b.kode_soal));
+            if (lama) hasilTotal.push(lama);
+          }
+        }
+      } else {
+        throw new Error(terjemahkanErrorPg(resIns.error));
+      }
+    }
+    return hasilTotal;
   },
 
   async hapusAtauArsipSoal(soalId) {
@@ -4862,6 +4940,7 @@ function renderTabelM3() {
         <td data-label="Status"><span class="dnc-badge ${kelasBadgePaket(p.status_paket)}">${esc(p.status_paket)}</span></td>
         <td data-label="Aksi">
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="dnc-btn dnc-btn-primer dnc-btn-kecil" data-m3-upload="${esc(p.id)}">Upload Soal</button>
             <button type="button" class="dnc-btn dnc-btn-aksen dnc-btn-kecil" data-m3-soal="${esc(p.id)}">Atur Soal</button>
             <button type="button" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" data-m3-edit="${esc(p.id)}">Edit</button>
             <button type="button" class="dnc-btn dnc-btn-bahaya dnc-btn-kecil" data-m3-hapus="${esc(p.id)}">Hapus</button>
@@ -4870,6 +4949,13 @@ function renderTabelM3() {
       </tr>
     `;
   }).join('');
+
+  tbody.querySelectorAll('[data-m3-upload]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = stateMemori.paketTryout.find(x => x.id === btn.dataset.m3Upload);
+      if (p) bukaModalUploadPaketSoal(p);
+    });
+  });
 
   tbody.querySelectorAll('[data-m3-edit]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -5090,7 +5176,7 @@ function bukaModalPemetaanSoal(paket) {
         <button type="button" id="btn-peta-kosongkan" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil">Kosongkan</button>
       </div>
       <div id="peta-ringkasan" style="margin-bottom:10px;font-size:13px;font-weight:600;color:var(--primary);"></div>
-      <div id="peta-daftar-soal" style="max-height:360px;overflow-y:auto;border:1px solid var(--border);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;"></div>
+      <div id="peta-daftar-soal" class="dnc-paket-kelola-daftar"></div>
     `,
     aksiHtml: `
       <button type="button" class="dnc-btn dnc-btn-sekunder" id="btn-peta-batal">Batal</button>
@@ -5166,6 +5252,594 @@ function bukaModalPemetaanSoal(paket) {
       tutupModal();
       tampilkanToast(`Pemetaan ${terurut.length} soal tersimpan ke paket ${paket.kode_paket}.`, 'sukses');
       stateMemori.sudahDimuat.m1 = false;
+      await muatMenuM3(true);
+    });
+  });
+}
+
+const HEADER_TEMPLATE_PAKET_SOAL = [
+  'kode_soal', 'subtes', 'topik_materi', 'tingkat_kesulitan',
+  'pertanyaan', 'opsi_a', 'opsi_b', 'opsi_c', 'opsi_d', 'opsi_e',
+  'kunci_atau_bobot', 'pembahasan'
+];
+
+const CONTOH_BARIS_PAKET_SOAL = [
+  [
+    'TWK-PKT-001', 'TWK', 'Pilar Negara', 'Mudah',
+    'Rumusan Pancasila yang sah dan resmi sebagai dasar negara Indonesia tercantum dalam...',
+    'Piagam Jakarta', 'Pembukaan UUD 1945 Alinea IV', 'Batang Tubuh UUD 1945', 'Keputusan Presiden', 'Tap MPR No. II/MPR/1978',
+    'B', 'Rumusan Pancasila yang sah tercantum pada Pembukaan UUD 1945 Alinea IV.'
+  ],
+  [
+    'TIU-PKT-001', 'TIU', 'Deret Angka', 'Sedang',
+    'Lanjutan deret bilangan 3, 7, 13, 21, 31, ... adalah...',
+    '40', '41', '42', '43', '45',
+    'D', 'Selisih antar suku bertambah +4, +6, +8, +10, +12 sehingga 31 + 12 = 43.'
+  ],
+  [
+    'TKP-PKT-001', 'TKP', 'Pelayanan Publik', 'Sedang',
+    'Saat antrean loket panjang, seorang lansia tampak kebingungan mengisi formulir digital. Sikap Anda adalah...',
+    'Memintanya membaca panduan di dinding', 'Menyuruhnya kembali besok', 'Membantunya mengisi dengan ramah tanpa mengganggu alur antrean', 'Menyerahkan ke petugas keamanan', 'Memintanya menunggu sampai antrean habis',
+    '2-1-5-3-1', 'Respons proaktif, empatik, dan menjaga kelancaran layanan publik memperoleh poin tertinggi (5).'
+  ]
+];
+
+async function unduhTemplateSoalPaket(format = 'csv') {
+  if (format === 'xlsx') {
+    const XLSX = await muatSheetJs();
+    const aoa = [HEADER_TEMPLATE_PAKET_SOAL, ...CONTOH_BARIS_PAKET_SOAL];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [
+      { wch: 16 }, { wch: 8 }, { wch: 20 }, { wch: 16 },
+      { wch: 48 }, { wch: 24 }, { wch: 24 }, { wch: 24 },
+      { wch: 24 }, { wch: 24 }, { wch: 16 }, { wch: 44 }
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Template_Soal_SKD');
+    XLSX.writeFile(wb, 'template_upload_paket_soal_skd.xlsx');
+    return;
+  }
+  const qCsv = v => `"${String(v === null || v === undefined ? '' : v).replace(/"/g, '""')}"`;
+  const isi = [HEADER_TEMPLATE_PAKET_SOAL, ...CONTOH_BARIS_PAKET_SOAL]
+    .map(r => r.map(qCsv).join(','))
+    .join('\n');
+  unduhFileTeks('template_upload_paket_soal_skd.csv', '\uFEFF' + isi, 'text/csv;charset=utf-8;');
+}
+
+async function bacaBarisFileSoalPaket(file) {
+  const nama = teks(file?.name || '');
+  if (nama.endsWith('.xlsx') || nama.endsWith('.xls')) {
+    const XLSX = await muatSheetJs();
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
+    const namaSheet = wb.SheetNames?.[0];
+    if (!namaSheet) throw new Error('File Excel tidak memiliki lembar kerja (sheet).');
+    const sheet = wb.Sheets[namaSheet];
+    const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+    return aoa
+      .map(baris => (Array.isArray(baris) ? baris.map(sel => String(sel ?? '').trim()) : []))
+      .filter(baris => baris.some(v => v !== ''));
+  }
+  const isiTeks = (await file.text()).replace(/^\uFEFF/, '');
+  return parseCsvSederhana(isiTeks);
+}
+
+function validasiBarisSoalPaket(rows, prefixKode = 'PKT') {
+  const hasil = {
+    valid: [],
+    galat: [],
+    ringkasan: { total: 0, twk: 0, tiu: 0, tkp: 0 }
+  };
+  if (!Array.isArray(rows) || !rows.length) {
+    hasil.galat.push('Data soal masih kosong. Unggah file CSV/Excel atau tempel teks CSV.');
+    return hasil;
+  }
+
+  const normKey = s => String(s || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  const barisPertama = rows[0].map(normKey);
+  const petaKolom = {};
+  const aliasKolom = {
+    kode_soal: ['kode_soal', 'kode', 'no_soal', 'id_soal'],
+    subtes: ['subtes', 'kategori', 'jenis_soal', 'tes'],
+    topik_materi: ['topik_materi', 'topik', 'materi'],
+    tingkat_kesulitan: ['tingkat_kesulitan', 'kesulitan', 'level'],
+    pertanyaan: ['pertanyaan', 'soal', 'isi_pertanyaan', 'teks_soal'],
+    opsi_a: ['opsi_a', 'pilihan_a', 'jawaban_a', 'a'],
+    opsi_b: ['opsi_b', 'pilihan_b', 'jawaban_b', 'b'],
+    opsi_c: ['opsi_c', 'pilihan_c', 'jawaban_c', 'c'],
+    opsi_d: ['opsi_d', 'pilihan_d', 'jawaban_d', 'd'],
+    opsi_e: ['opsi_e', 'pilihan_e', 'jawaban_e', 'e'],
+    kunci_atau_bobot: ['kunci_atau_bobot', 'kunci_jawaban', 'kunci', 'bobot', 'bobot_tkp'],
+    pembahasan: ['pembahasan', 'penjelasan', 'keterangan']
+  };
+
+  Object.entries(aliasKolom).forEach(([kunciStandar, daftarAlias]) => {
+    const idx = barisPertama.findIndex(col => daftarAlias.includes(col));
+    if (idx >= 0) petaKolom[kunciStandar] = idx;
+  });
+
+  const punyaHeader = petaKolom.pertanyaan !== undefined || petaKolom.subtes !== undefined || petaKolom.opsi_a !== undefined;
+  const mulaiIdx = punyaHeader ? 1 : 0;
+  const idxDefault = {
+    kode_soal: 0, subtes: 1, topik_materi: 2, tingkat_kesulitan: 3,
+    pertanyaan: 4, opsi_a: 5, opsi_b: 6, opsi_c: 7, opsi_d: 8, opsi_e: 9,
+    kunci_atau_bobot: 10, pembahasan: 11
+  };
+  const ambil = (r, nama) => {
+    const i = punyaHeader ? (petaKolom[nama] ?? -1) : idxDefault[nama];
+    return i >= 0 && i < r.length ? String(r[i] ?? '').trim() : '';
+  };
+
+  const prefixBersih = String(prefixKode || 'PKT').toUpperCase().replace(/[^A-Z0-9-]+/g, '').slice(0, 14) || 'PKT';
+  const kodeTerpakai = new Set();
+
+  for (let i = mulaiIdx; i < rows.length; i++) {
+    const r = rows[i];
+    const noBaris = i + 1;
+    if (!r || !r.some(v => String(v || '').trim() !== '')) continue;
+
+    const subRaw = ambil(r, 'subtes').toUpperCase();
+    const pertanyaan = ambil(r, 'pertanyaan');
+    const opsiA = ambil(r, 'opsi_a');
+    const opsiB = ambil(r, 'opsi_b');
+    const opsiC = ambil(r, 'opsi_c');
+    const opsiD = ambil(r, 'opsi_d');
+    const opsiE = ambil(r, 'opsi_e');
+    const kunciBobot = ambil(r, 'kunci_atau_bobot');
+    const topik = ambil(r, 'topik_materi') || 'Umum';
+    const kesRaw = ambil(r, 'tingkat_kesulitan');
+    const pembahasan = ambil(r, 'pembahasan');
+
+    if (!['TWK', 'TIU', 'TKP'].includes(subRaw)) {
+      hasil.galat.push(`Baris ${noBaris}: Subtes "${subRaw || '-'}" tidak valid (harus TWK, TIU, atau TKP).`);
+      continue;
+    }
+    if (!pertanyaan || !opsiA || !opsiB || !opsiC || !opsiD || !opsiE) {
+      hasil.galat.push(`Baris ${noBaris}: Pertanyaan dan seluruh Opsi A–E wajib terisi.`);
+      continue;
+    }
+
+    let kunci = '';
+    let bobot = { bobot_a: 0, bobot_b: 0, bobot_c: 0, bobot_d: 0, bobot_e: 0 };
+    if (subRaw === 'TKP') {
+      const nums = String(kunciBobot || '').split(/[-|/,\s]+/).filter(Boolean).map(Number);
+      if (nums.length !== 5 || nums.some(n => !Number.isFinite(n) || n < 1 || n > 5)) {
+        hasil.galat.push(`Baris ${noBaris}: Bobot TKP harus 5 angka rentang 1–5 (contoh: 1-3-4-5-2).`);
+        continue;
+      }
+      bobot = { bobot_a: nums[0], bobot_b: nums[1], bobot_c: nums[2], bobot_d: nums[3], bobot_e: nums[4] };
+    } else {
+      const huruf = String(kunciBobot || '').toUpperCase().replace(/^OPSI\s+/, '');
+      if (!['A', 'B', 'C', 'D', 'E'].includes(huruf)) {
+        hasil.galat.push(`Baris ${noBaris}: Kunci jawaban ${subRaw} harus huruf A, B, C, D, atau E.`);
+        continue;
+      }
+      kunci = huruf;
+      bobot[`bobot_${huruf.toLowerCase()}`] = 5;
+    }
+
+    let kodeSoal = ambil(r, 'kode_soal');
+    if (!kodeSoal) {
+      kodeSoal = `${prefixBersih}-${subRaw}-${String(hasil.valid.length + 1).padStart(3, '0')}`;
+    }
+    if (kodeTerpakai.has(teks(kodeSoal))) {
+      kodeSoal = `${kodeSoal}-${hasil.valid.length + 1}`;
+    }
+    kodeTerpakai.add(teks(kodeSoal));
+
+    const kesNorm = kesRaw.charAt(0).toUpperCase() + kesRaw.slice(1).toLowerCase();
+    const kesulitan = ['Mudah', 'Sedang', 'Sulit'].includes(kesNorm) ? kesNorm : 'Sedang';
+
+    hasil.valid.push({
+      kode_soal: kodeSoal,
+      subtes: subRaw,
+      topik_materi: topik,
+      tingkat_kesulitan: kesulitan,
+      pertanyaan,
+      url_gambar: '',
+      opsi_a: opsiA,
+      opsi_b: opsiB,
+      opsi_c: opsiC,
+      opsi_d: opsiD,
+      opsi_e: opsiE,
+      kunci_jawaban: kunci,
+      ...bobot,
+      pembahasan,
+      dibuat_oleh: stateMemori.userAktif?.id || null,
+      status_aktif: true
+    });
+    hasil.ringkasan.total++;
+    if (subRaw === 'TWK') hasil.ringkasan.twk++;
+    else if (subRaw === 'TIU') hasil.ringkasan.tiu++;
+    else if (subRaw === 'TKP') hasil.ringkasan.tkp++;
+  }
+
+  return hasil;
+}
+
+function bukaModalUploadPaketSoal(paketTarget = null) {
+  const set = stateMemori.pengaturan;
+  const isTargetTetap = Boolean(paketTarget);
+  const kodeDefault = `TO-SKD-${String(stateMemori.paketTryout.length + 1).padStart(2, '0')}`;
+  const mulaiDefault = keInputDatetimeLocal(new Date().toISOString());
+  const selesaiDefault = keInputDatetimeLocal(new Date(Date.now() + 7 * 86400000).toISOString());
+  const opsiPaketAda = stateMemori.paketTryout.map(p =>
+    `<option value="${esc(p.id)}" ${paketTarget?.id === p.id ? 'selected' : ''}>${esc(p.kode_paket)} — ${esc(p.nama_paket)}</option>`
+  ).join('');
+
+  bukaModal({
+    judul: isTargetTetap ? `Upload Soal ke Paket: ${paketTarget.nama_paket}` : 'Upload Paket Soal Langsung (CSV / Excel)',
+    lebar: true,
+    isiHtml: `
+      <form id="form-m3-upload-paket" novalidate style="display:flex;flex-direction:column;gap:12px;">
+        ${isTargetTetap ? `
+          <div class="dnc-paket-upload-file-info">
+            <span>Paket Tujuan: <strong>${esc(paketTarget.kode_paket)}</strong> — ${esc(paketTarget.nama_paket)}</span>
+            <span class="dnc-tier-badge ${kelasBadgeTier(dapatkanAksesPaket(paketTarget))}">${esc(dapatkanAksesPaket(paketTarget))}</span>
+          </div>
+          <div class="dnc-grup-form" style="margin-bottom:0;">
+            <label for="upk-mode-peta" class="dnc-label">Mode Pemetaan ke Paket Ini</label>
+            <select id="upk-mode-peta" class="dnc-select">
+              <option value="tambah">Tambahkan ke daftar soal paket saat ini</option>
+              <option value="ganti">Ganti seluruh daftar soal paket ini dengan file baru</option>
+            </select>
+          </div>
+        ` : `
+          <div class="dnc-form-grid-2">
+            <div class="dnc-grup-form" style="margin-bottom:0;">
+              <label for="upk-tujuan" class="dnc-label dnc-label-wajib">Tujuan Upload</label>
+              <select id="upk-tujuan" class="dnc-select">
+                <option value="baru">Buat Paket Tryout Baru + Petakan Soal</option>
+                ${stateMemori.paketTryout.length ? '<option value="lama">Masukkan ke Paket Tryout yang Sudah Ada</option>' : ''}
+              </select>
+            </div>
+            <div id="upk-blok-mode-lama" class="dnc-grup-form dnc-disembunyikan" style="margin-bottom:0;">
+              <label for="upk-mode-peta" class="dnc-label">Mode Pemetaan</label>
+              <select id="upk-mode-peta" class="dnc-select">
+                <option value="tambah">Tambahkan ke soal paket saat ini</option>
+                <option value="ganti">Ganti seluruh soal paket</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="upk-blok-pilih-lama" class="dnc-grup-form dnc-disembunyikan" style="margin-bottom:0;">
+            <label for="upk-paket-lama" class="dnc-label dnc-label-wajib">Pilih Paket Tujuan</label>
+            <select id="upk-paket-lama" class="dnc-select">${opsiPaketAda}</select>
+          </div>
+
+          <div id="upk-blok-paket-baru" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="dnc-form-grid-2">
+              <div class="dnc-grup-form" style="margin-bottom:0;">
+                <label for="upk-kode" class="dnc-label dnc-label-wajib">Kode Paket</label>
+                <input type="text" id="upk-kode" class="dnc-input" value="${esc(kodeDefault)}" required>
+              </div>
+              <div class="dnc-grup-form" style="margin-bottom:0;">
+                <label for="upk-akses" class="dnc-label dnc-label-wajib">Tingkat Akses</label>
+                <select id="upk-akses" class="dnc-select">
+                  <option value="Gratis">Gratis (Semua Peserta)</option>
+                  <option value="Premium">Premium (Khusus Premium)</option>
+                </select>
+              </div>
+            </div>
+            <div class="dnc-grup-form" style="margin-bottom:0;">
+              <label for="upk-nama" class="dnc-label dnc-label-wajib">Nama Paket Tryout</label>
+              <input type="text" id="upk-nama" class="dnc-input" placeholder="Contoh: Tryout SKD CPNS Paket 05" required>
+            </div>
+            <div class="dnc-form-grid-3">
+              <div class="dnc-grup-form" style="margin-bottom:0;">
+                <label for="upk-jenis" class="dnc-label">Jenis Paket</label>
+                <select id="upk-jenis" class="dnc-select">
+                  <option value="SKD Full">SKD Full</option>
+                  <option value="Mini Tryout">Mini Tryout</option>
+                  <option value="Latihan Subtes">Latihan Subtes</option>
+                </select>
+              </div>
+              <div class="dnc-grup-form" style="margin-bottom:0;">
+                <label for="upk-durasi" class="dnc-label">Durasi (Menit)</label>
+                <input type="number" id="upk-durasi" class="dnc-input" min="5" max="240" value="100">
+              </div>
+              <div class="dnc-grup-form" style="margin-bottom:0;">
+                <label for="upk-status" class="dnc-label">Status</label>
+                <select id="upk-status" class="dnc-select">
+                  <option value="Aktif">Aktif</option>
+                  <option value="Draf">Draf</option>
+                </select>
+              </div>
+            </div>
+            <div class="dnc-form-grid-2">
+              <div class="dnc-grup-form" style="margin-bottom:0;">
+                <label for="upk-mulai" class="dnc-label">Jadwal Mulai</label>
+                <input type="datetime-local" id="upk-mulai" class="dnc-input" value="${esc(mulaiDefault)}">
+              </div>
+              <div class="dnc-grup-form" style="margin-bottom:0;">
+                <label for="upk-selesai" class="dnc-label">Jadwal Selesai</label>
+                <input type="datetime-local" id="upk-selesai" class="dnc-input" value="${esc(selesaiDefault)}">
+              </div>
+            </div>
+          </div>
+        `}
+
+        <div class="dnc-paket-upload-blok">
+          <div class="dnc-paket-upload-header">
+            <div class="dnc-paket-upload-judul">Berkas Soal Paket (.csv / .xlsx / .xls)</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" id="btn-upk-tpl-csv" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil">Template CSV</button>
+              <button type="button" id="btn-upk-tpl-xlsx" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil">Template Excel</button>
+            </div>
+          </div>
+
+          <label class="dnc-paket-upload-zona" id="upk-dropzona" for="inp-upk-file">
+            <input type="file" id="inp-upk-file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel">
+            <span class="dnc-paket-upload-ikon"><svg class="dnc-ikon"><use href="#icon-upload"></use></svg></span>
+            <span class="dnc-paket-upload-teks-utama">Klik atau tarik file CSV / Excel ke sini</span>
+            <span class="dnc-paket-upload-teks-sub">Format 12 kolom standar DNC • Otomatis simpan ke Bank Soal &amp; petakan ke paket</span>
+          </label>
+
+          <div id="upk-file-info" class="dnc-paket-upload-file-info dnc-disembunyikan"></div>
+
+          <details class="dnc-paket-upload-manual">
+            <summary>Atau tempel teks CSV secara manual</summary>
+            <textarea id="txt-upk-csv" class="dnc-input" rows="4" placeholder="kode_soal,subtes,topik_materi,tingkat_kesulitan,pertanyaan,opsi_a,opsi_b,opsi_c,opsi_d,opsi_e,kunci_atau_bobot,pembahasan"></textarea>
+            <div style="margin-top:8px;display:flex;justify-content:flex-end;">
+              <button type="button" id="btn-upk-proses-teks" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil">Pratinjau Teks CSV</button>
+            </div>
+          </details>
+
+          <div id="upk-ringkasan" class="dnc-paket-upload-ringkas dnc-disembunyikan"></div>
+          <div id="upk-galat" class="dnc-paket-upload-galat dnc-disembunyikan"></div>
+          <div id="upk-pratinjau" class="dnc-paket-upload-pratinjau dnc-disembunyikan"></div>
+        </div>
+      </form>
+    `,
+    aksiHtml: `
+      <button type="button" class="dnc-btn dnc-btn-sekunder" id="btn-upk-batal">Batal</button>
+      <button type="button" class="dnc-btn dnc-btn-primer" id="btn-upk-simpan" disabled>Simpan &amp; Petakan Soal</button>
+    `
+  });
+
+  let hasilValidasi = { valid: [], galat: [], ringkasan: { total: 0, twk: 0, tiu: 0, tkp: 0 } };
+  const btnSimpan = document.getElementById('btn-upk-simpan');
+  const elFileInfo = document.getElementById('upk-file-info');
+  const elRingkas = document.getElementById('upk-ringkasan');
+  const elGalat = document.getElementById('upk-galat');
+  const elPratinjau = document.getElementById('upk-pratinjau');
+  const dropZona = document.getElementById('upk-dropzona');
+
+  const ambilPrefixKode = () => {
+    if (isTargetTetap) return paketTarget.kode_paket || 'PKT';
+    const modeTujuan = document.getElementById('upk-tujuan')?.value || 'baru';
+    if (modeTujuan === 'lama') {
+      const idLama = document.getElementById('upk-paket-lama')?.value;
+      const pLama = stateMemori.paketTryout.find(x => x.id === idLama);
+      return pLama?.kode_paket || 'PKT';
+    }
+    return document.getElementById('upk-kode')?.value.trim() || 'PKT';
+  };
+
+  const renderHasilPratinjau = (namaSumber = '') => {
+    if (namaSumber) {
+      elFileInfo.innerHTML = `
+        <span>Sumber: <strong>${esc(namaSumber)}</strong></span>
+        <span>${hasilValidasi.ringkasan.total} soal valid</span>
+      `;
+      elFileInfo.classList.remove('dnc-disembunyikan');
+    }
+
+    const r = hasilValidasi.ringkasan;
+    elRingkas.innerHTML = `
+      <div class="dnc-paket-upload-stat is-total"><span class="dnc-paket-upload-stat-label">Total Valid</span><span class="dnc-paket-upload-stat-nilai">${r.total}</span></div>
+      <div class="dnc-paket-upload-stat"><span class="dnc-paket-upload-stat-label">TWK</span><span class="dnc-paket-upload-stat-nilai">${r.twk}</span></div>
+      <div class="dnc-paket-upload-stat"><span class="dnc-paket-upload-stat-label">TIU</span><span class="dnc-paket-upload-stat-nilai">${r.tiu}</span></div>
+      <div class="dnc-paket-upload-stat"><span class="dnc-paket-upload-stat-label">TKP</span><span class="dnc-paket-upload-stat-nilai">${r.tkp}</span></div>
+    `;
+    elRingkas.classList.remove('dnc-disembunyikan');
+
+    if (hasilValidasi.galat.length) {
+      const daftarErr = hasilValidasi.galat.slice(0, 8).map(g => `<li>${esc(g)}</li>`).join('');
+      const sisa = hasilValidasi.galat.length > 8 ? `<li>...dan ${hasilValidasi.galat.length - 8} peringatan baris lainnya.</li>` : '';
+      elGalat.innerHTML = `<strong>Ditemukan ${hasilValidasi.galat.length} baris dilewati:</strong><ul>${daftarErr}${sisa}</ul>`;
+      elGalat.classList.remove('dnc-disembunyikan');
+    } else {
+      elGalat.classList.add('dnc-disembunyikan');
+      elGalat.innerHTML = '';
+    }
+
+    if (hasilValidasi.valid.length) {
+      const contoh = hasilValidasi.valid.slice(0, 25).map((s, idx) => `
+        <div class="dnc-paket-upload-item">
+          <div class="dnc-paket-upload-item-atas">
+            <span><strong>#${idx + 1} ${esc(s.kode_soal)}</strong> • ${esc(s.topik_materi)}</span>
+            <span class="dnc-badge dnc-badge-netral">${esc(s.subtes)}</span>
+          </div>
+          <div class="dnc-paket-upload-item-tanya">${esc(String(s.pertanyaan).slice(0, 150))}${s.pertanyaan.length > 150 ? '…' : ''}</div>
+        </div>
+      `).join('');
+      const infoLebih = hasilValidasi.valid.length > 25
+        ? `<div style="text-align:center;font-size:12px;color:var(--text-muted);padding:6px;">Menampilkan 25 dari ${hasilValidasi.valid.length} soal valid siap disimpan.</div>`
+        : '';
+      elPratinjau.innerHTML = contoh + infoLebih;
+      elPratinjau.classList.remove('dnc-disembunyikan');
+    } else {
+      elPratinjau.classList.add('dnc-disembunyikan');
+      elPratinjau.innerHTML = '';
+    }
+
+    btnSimpan.disabled = !hasilValidasi.valid.length;
+  };
+
+  const prosesFileDipilih = async file => {
+    if (!file) return;
+    try {
+      elFileInfo.innerHTML = `<span>Membaca file <strong>${esc(file.name)}</strong>...</span>`;
+      elFileInfo.classList.remove('dnc-disembunyikan');
+      const rows = await bacaBarisFileSoalPaket(file);
+      hasilValidasi = validasiBarisSoalPaket(rows, ambilPrefixKode());
+      renderHasilPratinjau(file.name);
+      if (!isTargetTetap) {
+        const inpNama = document.getElementById('upk-nama');
+        if (inpNama && !inpNama.value.trim()) {
+          inpNama.value = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+        }
+      }
+      if (!hasilValidasi.valid.length) {
+        tampilkanToast('Tidak ada baris soal valid ditemukan pada file.', 'peringatan');
+      }
+    } catch (err) {
+      tampilkanToast(err.message || 'Gagal membaca file soal.', 'error');
+      elFileInfo.classList.add('dnc-disembunyikan');
+    }
+  };
+
+  const selTujuan = document.getElementById('upk-tujuan');
+  if (selTujuan) {
+    selTujuan.addEventListener('change', () => {
+      const isLama = selTujuan.value === 'lama';
+      document.getElementById('upk-blok-paket-baru')?.classList.toggle('dnc-disembunyikan', isLama);
+      document.getElementById('upk-blok-pilih-lama')?.classList.toggle('dnc-disembunyikan', !isLama);
+      document.getElementById('upk-blok-mode-lama')?.classList.toggle('dnc-disembunyikan', !isLama);
+    });
+  }
+
+  document.getElementById('btn-upk-tpl-csv').addEventListener('click', () => {
+    unduhTemplateSoalPaket('csv');
+    tampilkanToast('Template CSV berhasil diunduh.', 'sukses');
+  });
+  document.getElementById('btn-upk-tpl-xlsx').addEventListener('click', async function () {
+    await denganLoading(this, 'Menyiapkan...', async () => {
+      await unduhTemplateSoalPaket('xlsx');
+      tampilkanToast('Template Excel (.xlsx) berhasil diunduh.', 'sukses');
+    });
+  });
+
+  document.getElementById('inp-upk-file').addEventListener('change', e => {
+    const f = e.target.files?.[0];
+    if (f) prosesFileDipilih(f);
+  });
+
+  ['dragenter', 'dragover'].forEach(ev => {
+    dropZona.addEventListener(ev, e => {
+      e.preventDefault();
+      dropZona.classList.add('is-dragover');
+    });
+  });
+  ['dragleave', 'drop'].forEach(ev => {
+    dropZona.addEventListener(ev, e => {
+      e.preventDefault();
+      dropZona.classList.remove('is-dragover');
+    });
+  });
+  dropZona.addEventListener('drop', e => {
+    const f = e.dataTransfer?.files?.[0];
+    if (f) prosesFileDipilih(f);
+  });
+
+  document.getElementById('btn-upk-proses-teks').addEventListener('click', () => {
+    const mentah = document.getElementById('txt-upk-csv').value.trim();
+    if (!mentah) {
+      tampilkanToast('Tempel teks CSV terlebih dahulu.', 'peringatan');
+      return;
+    }
+    const rows = parseCsvSederhana(mentah);
+    hasilValidasi = validasiBarisSoalPaket(rows, ambilPrefixKode());
+    renderHasilPratinjau('Teks CSV Manual');
+  });
+
+  document.getElementById('btn-upk-batal').addEventListener('click', tutupModal);
+  btnSimpan.addEventListener('click', async function () {
+    if (!hasilValidasi.valid.length) {
+      tampilkanToast('Unggah dan validasi soal terlebih dahulu.', 'peringatan');
+      return;
+    }
+
+    const modeTujuan = isTargetTetap ? 'lama' : (document.getElementById('upk-tujuan')?.value || 'baru');
+    const modePeta = document.getElementById('upk-mode-peta')?.value || 'tambah';
+    let paketFinal = paketTarget;
+    let payloadPaketBaru = null;
+
+    if (modeTujuan === 'baru') {
+      const kode = document.getElementById('upk-kode').value.trim();
+      const nama = document.getElementById('upk-nama').value.trim();
+      const mulaiVal = document.getElementById('upk-mulai').value;
+      const selesaiVal = document.getElementById('upk-selesai').value;
+      if (!kode || !nama) {
+        tampilkanToast('Kode paket dan nama paket wajib diisi.', 'peringatan');
+        return;
+      }
+      const tMulai = mulaiVal ? new Date(mulaiVal) : new Date();
+      const tSelesai = selesaiVal ? new Date(selesaiVal) : new Date(Date.now() + 7 * 86400000);
+      if (tSelesai <= tMulai) {
+        tampilkanToast('Jadwal selesai harus lebih akhir dari jadwal mulai.', 'peringatan');
+        return;
+      }
+      payloadPaketBaru = {
+        kode_paket: kode,
+        nama_paket: nama,
+        deskripsi: `Paket soal diunggah langsung (${hasilValidasi.ringkasan.total} soal: TWK ${hasilValidasi.ringkasan.twk}, TIU ${hasilValidasi.ringkasan.tiu}, TKP ${hasilValidasi.ringkasan.tkp}).`,
+        jenis_paket: document.getElementById('upk-jenis').value,
+        durasi_menit: Math.max(5, Number(document.getElementById('upk-durasi').value) || 100),
+        batas_twk: Number(set.pg_twk_umum ?? 65),
+        batas_tiu: Number(set.pg_tiu_umum ?? 80),
+        batas_tkp: Number(set.pg_tkp_umum ?? 166),
+        token_akses: '',
+        jadwal_mulai: tMulai.toISOString(),
+        jadwal_selesai: tSelesai.toISOString(),
+        maksimal_percobaan: 1,
+        acak_soal: false,
+        tampilkan_pembahasan: true,
+        terbitkan_sertifikat: true,
+        tingkat_akses: document.getElementById('upk-akses')?.value || 'Gratis',
+        status_paket: document.getElementById('upk-status')?.value || 'Aktif',
+        dibuat_oleh: stateMemori.userAktif?.id || null
+      };
+    } else if (!paketFinal) {
+      const idLama = document.getElementById('upk-paket-lama')?.value;
+      paketFinal = stateMemori.paketTryout.find(x => x.id === idLama);
+      if (!paketFinal) {
+        tampilkanToast('Pilih paket tujuan terlebih dahulu.', 'peringatan');
+        return;
+      }
+    }
+
+    await denganLoading(this, 'Menyimpan...', async () => {
+      if (payloadPaketBaru) {
+        paketFinal = await DB.simpanPaket(payloadPaketBaru, null);
+      }
+      const soalTersimpan = await DB.imporBanyakSoal(hasilValidasi.valid, {
+        kembalikanSemua: true,
+        perbaruiDuplikat: true
+      });
+      if (!soalTersimpan.length) {
+        throw new Error('Soal gagal disimpan ke Bank Soal.');
+      }
+
+      const petaSoalObj = new Map();
+      if (modeTujuan === 'lama' && modePeta === 'tambah') {
+        const soalLamaMap = new Map(stateMemori.bankSoal.map(s => [s.id, s]));
+        stateMemori.paketSoal
+          .filter(ps => ps.paket_id === paketFinal.id)
+          .forEach(ps => {
+            const obj = soalLamaMap.get(ps.soal_id);
+            if (obj) petaSoalObj.set(obj.id, obj);
+          });
+      }
+      soalTersimpan.forEach(s => {
+        if (s?.id) petaSoalObj.set(s.id, s);
+      });
+
+      const bobotSub = { TWK: 1, TIU: 2, TKP: 3 };
+      const daftarTerurut = Array.from(petaSoalObj.values())
+        .sort((a, b) => (bobotSub[a.subtes] || 9) - (bobotSub[b.subtes] || 9) || String(a.kode_soal).localeCompare(String(b.kode_soal)))
+        .map(s => s.id);
+
+      await DB.simpanPemetaanSoalPaket(paketFinal.id, daftarTerurut);
+      tutupModal();
+      tampilkanToast(
+        `${soalTersimpan.length} soal berhasil diunggah & dipetakan ke paket "${paketFinal.nama_paket}" (total ${daftarTerurut.length} soal).`,
+        'sukses'
+      );
+      stateMemori.sudahDimuat.m1 = false;
+      stateMemori.sudahDimuat.m2 = false;
+      stateMemori.sudahDimuat.m4 = false;
       await muatMenuM3(true);
     });
   });
@@ -6986,6 +7660,8 @@ function pasangSemuaEvent() {
 
   // M3 Paket Tryout
   document.getElementById('btn-m3-tambah').addEventListener('click', () => bukaModalFormPaket(null));
+  const btnM3UploadPaket = document.getElementById('btn-m3-upload-paket');
+  if (btnM3UploadPaket) btnM3UploadPaket.addEventListener('click', () => bukaModalUploadPaketSoal(null));
   ['m3-cari', 'm3-filter-jenis', 'm3-filter-akses', 'm3-filter-status'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener(id === 'm3-cari' ? 'input' : 'change', renderTabelM3);

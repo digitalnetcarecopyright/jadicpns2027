@@ -2255,6 +2255,197 @@ body.dnc-auth-terbuka { overflow: hidden; }
   outline: none;
 }
 
+/* ===== UPLOAD PAKET SOAL LANGSUNG (DNC-M3) ===== */
+.dnc-paket-upload-blok {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.dnc-paket-upload-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dnc-paket-upload-judul {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.dnc-paket-upload-zona {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 16px;
+  border: 2px dashed #CBD5E1;
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+.dnc-paket-upload-zona:hover,
+.dnc-paket-upload-zona.is-dragover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.10);
+}
+.dnc-paket-upload-zona input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.dnc-paket-upload-ikon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.dnc-paket-upload-teks-utama {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.dnc-paket-upload-teks-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.dnc-paket-upload-file-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #C7D2FE;
+  background: var(--primary-soft);
+  font-size: 12.5px;
+  color: var(--secondary);
+  font-weight: 600;
+}
+.dnc-paket-upload-ringkas {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.dnc-paket-upload-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.dnc-paket-upload-stat.is-total {
+  border-color: #C7D2FE;
+  background: var(--primary-soft);
+}
+.dnc-paket-upload-stat-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.dnc-paket-upload-stat-nilai {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.2;
+}
+.dnc-paket-upload-stat.is-total .dnc-paket-upload-stat-nilai {
+  color: var(--primary);
+}
+.dnc-paket-upload-pratinjau {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.dnc-paket-upload-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: 12.5px;
+}
+.dnc-paket-upload-item-atas {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dnc-paket-upload-item-tanya {
+  color: var(--text-main);
+  line-height: 1.45;
+  word-break: break-word;
+}
+.dnc-paket-upload-galat {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #FECACA;
+  background: var(--danger-soft);
+  color: #991B1B;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.dnc-paket-upload-galat ul {
+  margin: 6px 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.dnc-paket-upload-manual summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--primary);
+  padding: 4px 0;
+  user-select: none;
+}
+.dnc-paket-upload-manual textarea {
+  margin-top: 8px;
+  min-height: 92px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+.dnc-paket-kelola-daftar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+}
+
 /* ===== RESPONSIF TABLET (768px - 1023px) ===== */
 @media (max-width: 1023px) and (min-width: 768px) {
   :root { --sidebar-w: 212px; }
@@ -2268,6 +2459,7 @@ body.dnc-auth-terbuka { overflow: hidden; }
   .dnc-paket-compare { grid-template-columns: 1fr; }
   .dnc-fasilitas-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dnc-fasilitas-admin-grid { grid-template-columns: 1fr; }
+  .dnc-paket-upload-ringkas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dnc-konten-dalam { padding: 20px; }
 }
 /* ===== AKHIR BLOK: DNC_STYLE ===== */
@@ -2552,5 +2744,16 @@ body.dnc-auth-terbuka { overflow: hidden; }
     margin-bottom: 8px;
   }
   .dnc-btn-tutup-auth-overlay { min-height: 44px; padding: 0 14px; }
+
+  /* Upload Paket Soal Langsung (DNC-M3) di HP */
+  .dnc-paket-upload-blok { padding: 12px; }
+  .dnc-paket-upload-header { flex-direction: column; align-items: stretch; }
+  .dnc-paket-upload-header .dnc-btn { width: 100%; min-height: 44px; }
+  .dnc-paket-upload-zona { padding: 16px 12px; min-height: 112px; }
+  .dnc-paket-upload-file-info { flex-direction: column; align-items: flex-start; }
+  .dnc-paket-upload-ringkas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .dnc-paket-upload-pratinjau { max-height: 210px; }
+  .dnc-paket-upload-manual summary { min-height: 44px; display: flex; align-items: center; }
+  .dnc-paket-kelola-daftar { max-height: 230px; }
 }
 /* ===== AKHIR BLOK: DNC_RESPONSIF_HP ===== */
