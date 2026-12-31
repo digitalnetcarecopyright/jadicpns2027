@@ -276,6 +276,228 @@ function kompresGambarKeDataUrl(file, maxDim = 640, kualitas = 0.85) {
   });
 }
 
+function sanitasiUrlGambarSoal(urlRaw) {
+  const s = String(urlRaw || '').trim();
+  if (!s) return '';
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(s)) return s;
+  return sanitasiUrlEksternal(s);
+}
+
+function hitungMediaSoal(soal) {
+  const utama = sanitasiUrlGambarSoal(soal?.url_gambar || soal?.gambar_url || '');
+  const opsi = {};
+  const daftar = [];
+  if (utama) daftar.push({ label: 'Soal', url: utama });
+  for (const h of ['a', 'b', 'c', 'd', 'e']) {
+    const u = sanitasiUrlGambarSoal(soal?.[`opsi_${h}_gambar`] || '');
+    const hBesar = h.toUpperCase();
+    opsi[hBesar] = u;
+    if (u) daftar.push({ label: `Opsi ${hBesar}`, url: u });
+  }
+  return { total: daftar.length, utama, opsi, daftar };
+}
+
+function deteksiIndikasiButuhGambar(soal) {
+  if (!soal) return false;
+  const gabungan = [
+    soal.topik_materi,
+    soal.topik,
+    soal.pertanyaan,
+    soal.opsi_a,
+    soal.opsi_b,
+    soal.opsi_c,
+    soal.opsi_d,
+    soal.opsi_e
+  ].map(v => String(v || '')).join(' ').toLowerCase();
+  if (!gabungan.trim()) return false;
+  return /(perhatikan gambar|gambar berikut|gambar di bawah|gambar di atas|diagram berikut|grafik berikut|bangun berikut|pola gambar|jaring-jaring|rotasi gambar|pencerminan gambar|figural|\[gambar|lihat gambar|ilustrasi berikut)/i.test(gabungan);
+}
+
+function apakahSoalButuhGambar(soal) {
+  if (!soal) return false;
+  if (soal.butuh_gambar === true) return true;
+  const media = hitungMediaSoal(soal);
+  if (media.total > 0) return false;
+  return deteksiIndikasiButuhGambar(soal);
+}
+
+function kompresGambarKeWebp(file, maxDim = 1280, kualitas = 0.82) {
+  return new Promise((resolve, reject) => {
+    const mime = String(file?.type || '').toLowerCase();
+    if (!file || !mime.startsWith('image/')) {
+      reject(new Error('File harus berupa gambar (PNG, JPG, WebP, atau hasil Snipping Tool).'));
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      reject(new Error('Ukuran gambar maksimal 10 MB sebelum kompresi.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.onload = ev => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Gambar rusak atau format tidak didukung browser.'));
+      img.onload = () => {
+        let w = img.naturalWidth || img.width || 1;
+        let h = img.naturalHeight || img.height || 1;
+        if (w > maxDim || h > maxDim) {
+          const rasio = Math.min(maxDim / w, maxDim / h);
+          w = Math.max(1, Math.round(w * rasio));
+          h = Math.max(1, Math.round(h * rasio));
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+
+        const selesaikan = (blob, targetMime) => {
+          if (!blob) {
+            reject(new Error('Gagal mengompresi gambar di browser.'));
+            return;
+          }
+          const finalMime = blob.type || targetMime || 'image/webp';
+          const ext = finalMime.includes('webp') ? 'webp' : 'jpg';
+          const fr = new FileReader();
+          fr.onerror = () => resolve({ blob, mime: finalMime, ext, width: w, height: h, size: blob.size, dataUrl: '' });
+          fr.onload = () => resolve({
+            blob,
+            mime: finalMime,
+            ext,
+            width: w,
+            height: h,
+            size: blob.size,
+            dataUrl: String(fr.result || '')
+          });
+          fr.readAsDataURL(blob);
+        };
+
+        canvas.toBlob(blobWebp => {
+          if (blobWebp && blobWebp.type === 'image/webp') {
+            selesaikan(blobWebp, 'image/webp');
+          } else {
+            canvas.toBlob(blobJpg => selesaikan(blobJpg, 'image/jpeg'), 'image/jpeg', Math.min(0.88, kualitas + 0.04));
+          }
+        }, 'image/webp', kualitas);
+      };
+      img.src = String(ev.target.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function ambilKonfigR2() {
+  const s = stateMemori.pengaturan || {};
+  const workerUrl = sanitasiUrlEksternal(s.r2_worker_url || '').replace(/\/+$/, '');
+  const secret = String(s.r2_upload_secret || '').trim();
+  return { workerUrl, secret, siap: Boolean(workerUrl && secret) };
+}
+
+async function uploadGambarKeR2(file, folder = 'soal') {
+  const hasil = await kompresGambarKeWebp(file, 1280, 0.82);
+  if (IS_PREVIEW) {
+    return {
+      url: hasil.dataUrl,
+      key: '',
+      mode: 'preview',
+      size: hasil.size,
+      width: hasil.width,
+      height: hasil.height
+    };
+  }
+  const { workerUrl, secret, siap } = ambilKonfigR2();
+  if (!siap) {
+    throw new Error('URL Cloudflare Worker R2 & Kunci Rahasia Upload belum diisi. Atur terlebih dahulu di menu Pengguna & Sistem -> Pengaturan Sistem.');
+  }
+  const fd = new FormData();
+  const folderBersih = String(folder || 'soal').replace(/[^a-z0-9/_-]/gi, '').slice(0, 48) || 'soal';
+  fd.append('file', hasil.blob, `soal-${Date.now()}.${hasil.ext}`);
+  fd.append('folder', folderBersih);
+
+  let resp;
+  try {
+    resp = await fetch(`${workerUrl}/upload`, {
+      method: 'POST',
+      headers: { 'X-Upload-Secret': secret },
+      body: fd
+    });
+  } catch (errNet) {
+    throw new Error('Gagal terhubung ke Cloudflare Worker R2. Periksa URL Worker dan pengaturan CORS.');
+  }
+  let data = null;
+  try {
+    data = await resp.json();
+  } catch (_) {
+    data = null;
+  }
+  if (!resp.ok || !data?.url) {
+    throw new Error(data?.error || `Upload gambar ke R2 gagal (HTTP ${resp.status}).`);
+  }
+  const urlBersih = sanitasiUrlGambarSoal(data.url);
+  if (!urlBersih) {
+    throw new Error('Worker R2 mengembalikan URL gambar yang tidak valid.');
+  }
+  return {
+    url: urlBersih,
+    key: String(data.key || ''),
+    mode: 'r2',
+    size: hasil.size,
+    width: hasil.width,
+    height: hasil.height
+  };
+}
+
+async function hapusGambarDariR2(urlGambar) {
+  const urlBersih = sanitasiUrlGambarSoal(urlGambar);
+  if (!urlBersih || urlBersih.startsWith('data:') || IS_PREVIEW) {
+    return { ok: true, skipped: true };
+  }
+  const { workerUrl, secret, siap } = ambilKonfigR2();
+  if (!siap) return { ok: false, skipped: true };
+  try {
+    const resp = await fetch(`${workerUrl}/delete`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Upload-Secret': secret
+      },
+      body: JSON.stringify({ url: urlBersih })
+    });
+    return { ok: resp.ok };
+  } catch (_) {
+    return { ok: false };
+  }
+}
+
+function renderMediaSoalHtml(urlRaw, caption = 'Gambar Soal', kelasTambahan = '') {
+  const url = sanitasiUrlGambarSoal(urlRaw);
+  if (!url) return '';
+  const cap = String(caption || 'Gambar Soal');
+  const cls = kelasTambahan ? ` ${kelasTambahan}` : '';
+  return `
+    <div class="dnc-soal-media${cls}">
+      <img src="${esc(url)}" alt="${esc(cap)}" class="dnc-soal-media-img" loading="lazy" data-dnc-zoom-src="${esc(url)}" data-dnc-zoom-caption="${esc(cap)}">
+      <div class="dnc-soal-media-petunjuk">
+        <svg class="dnc-ikon dnc-ikon-sm" aria-hidden="true"><use href="#icon-zoom-in"></use></svg>
+        <span>Klik gambar untuk memperbesar</span>
+      </div>
+    </div>
+  `;
+}
+
+function renderMediaOpsiHtml(urlRaw, huruf = 'A') {
+  const url = sanitasiUrlGambarSoal(urlRaw);
+  if (!url) return '';
+  const cap = `Gambar Opsi ${String(huruf || '').toUpperCase()}`;
+  return `
+    <div class="dnc-opsi-media">
+      <img src="${esc(url)}" alt="${esc(cap)}" class="dnc-opsi-media-img" loading="lazy" data-dnc-zoom-src="${esc(url)}" data-dnc-zoom-caption="${esc(cap)}">
+    </div>
+  `;
+}
+
 function terjemahkanErrorPg(error) {
   if (!error) return 'Terjadi kesalahan pada server.';
   const kode = String(error.code || '');
@@ -475,6 +697,8 @@ const stateMemori = {
     qris_wa_admin: '',
     qris_instruksi: 'Scan barcode QRIS sesuai nominal, kirim bukti transfer ke WhatsApp Admin, lalu klik Saya Sudah Transfer untuk aktivasi akun Premium.',
     gas_reset_sandi_url: '',
+    r2_worker_url: '',
+    r2_upload_secret: '',
     ebook_gratis_judul: 'E-Book Ringkasan Materi SKD',
     ebook_gratis_url: '',
     grup_gratis_judul: 'Grup Belajar CPNS Gratis',
@@ -502,6 +726,9 @@ const stateMemori = {
   pengguna: [],
   bankSoal: [],
   paketTryout: [],
+  m3SubtabAktif: 'paket',
+  m3FilterButuhGambar: false,
+  modalPasteCleanup: null,
   paketSoal: [],
   sesiUjian: [],
   jawabanPeserta: [],
@@ -2504,12 +2731,19 @@ const DB = {
           subtes: s.subtes,
           topik_materi: s.topik_materi,
           pertanyaan: s.pertanyaan,
-          url_gambar: s.url_gambar,
+          url_gambar: s.url_gambar || s.gambar_url || '',
+          gambar_url: s.url_gambar || s.gambar_url || '',
           opsi_a: s.opsi_a,
           opsi_b: s.opsi_b,
           opsi_c: s.opsi_c,
           opsi_d: s.opsi_d,
-          opsi_e: s.opsi_e
+          opsi_e: s.opsi_e,
+          opsi_a_gambar: s.opsi_a_gambar || '',
+          opsi_b_gambar: s.opsi_b_gambar || '',
+          opsi_c_gambar: s.opsi_c_gambar || '',
+          opsi_d_gambar: s.opsi_d_gambar || '',
+          opsi_e_gambar: s.opsi_e_gambar || '',
+          butuh_gambar: Boolean(s.butuh_gambar)
         };
       }).filter(Boolean);
       return acakSoal ? daftar.sort(() => Math.random() - 0.5) : daftar;
@@ -3592,9 +3826,32 @@ function bukaModal({ judul, isiHtml, aksiHtml = '', lebar = false }) {
 }
 
 function tutupModal() {
+  if (typeof stateMemori.modalPasteCleanup === 'function') {
+    stateMemori.modalPasteCleanup();
+    stateMemori.modalPasteCleanup = null;
+  }
   document.getElementById('dnc-modal').classList.add('dnc-disembunyikan');
   document.getElementById('dnc-modal-isi').innerHTML = '';
   document.getElementById('dnc-modal-aksi').innerHTML = '';
+}
+
+function bukaLightboxGambar(urlRaw, caption = '') {
+  const url = sanitasiUrlGambarSoal(urlRaw);
+  const el = document.getElementById('dnc-lightbox');
+  const img = document.getElementById('dnc-lightbox-img');
+  const capEl = document.getElementById('dnc-lightbox-caption');
+  if (!url || !el || !img) return;
+  img.src = url;
+  img.alt = caption || 'Pratinjau gambar diperbesar';
+  if (capEl) capEl.textContent = caption || 'Klik area gelap atau tekan ESC untuk menutup';
+  el.classList.remove('dnc-disembunyikan');
+}
+
+function tutupLightboxGambar() {
+  const el = document.getElementById('dnc-lightbox');
+  const img = document.getElementById('dnc-lightbox-img');
+  if (el) el.classList.add('dnc-disembunyikan');
+  if (img) img.removeAttribute('src');
 }
 
 function konfirmasiAksi(judul, pesan, teksYa = 'Ya, Lanjutkan') {
@@ -4509,6 +4766,8 @@ async function muatMenuM3(paksa = false) {
     stateMemori.sudahDimuat.m3 = true;
   }
   renderTabelM3();
+  isiDropdownFilterPaketM3();
+  renderTabelBankSoalM3();
 }
 
 function renderTabelM3() {
@@ -5465,6 +5724,587 @@ function bukaModalUploadPaketSoal(paketTarget = null) {
     });
   });
 }
+
+function switchSubtabM3(tab = 'paket') {
+  const target = tab === 'soal' ? 'soal' : 'paket';
+  stateMemori.m3SubtabAktif = target;
+  document.getElementById('tab-m3-paket')?.classList.toggle('aktif', target === 'paket');
+  document.getElementById('tab-m3-soal')?.classList.toggle('aktif', target === 'soal');
+  document.getElementById('m3-panel-paket')?.classList.toggle('dnc-disembunyikan', target !== 'paket');
+  document.getElementById('m3-panel-soal')?.classList.toggle('dnc-disembunyikan', target !== 'soal');
+  if (target === 'soal') {
+    isiDropdownFilterPaketM3();
+    renderTabelBankSoalM3();
+  }
+}
+
+function isiDropdownFilterPaketM3() {
+  const sel = document.getElementById('m3-soal-filter-paket');
+  if (!sel) return;
+  const nilaiLama = sel.value;
+  sel.innerHTML = `<option value="">Semua Paket</option>` + stateMemori.paketTryout.map(p =>
+    `<option value="${esc(p.id)}">${esc(p.kode_paket)} — ${esc(p.nama_paket)}</option>`
+  ).join('');
+  if (nilaiLama && stateMemori.paketTryout.some(p => p.id === nilaiLama)) {
+    sel.value = nilaiLama;
+  }
+}
+
+function renderTabelBankSoalM3() {
+  const tbody = document.getElementById('m3-soal-tbody');
+  if (!tbody) return;
+  const q = teks(document.getElementById('m3-soal-cari')?.value.trim());
+  const fPaket = document.getElementById('m3-soal-filter-paket')?.value || '';
+  const fSubtes = document.getElementById('m3-soal-filter-subtes')?.value || '';
+  const hanyaButuh = Boolean(stateMemori.m3FilterButuhGambar);
+
+  const soalPaketSet = fPaket
+    ? new Set(stateMemori.paketSoal.filter(ps => ps.paket_id === fPaket).map(ps => ps.soal_id))
+    : null;
+  const paketMap = new Map(stateMemori.paketTryout.map(p => [p.id, p]));
+  const paketPerSoal = new Map();
+  stateMemori.paketSoal.forEach(ps => {
+    const pk = paketMap.get(ps.paket_id);
+    if (!pk) return;
+    if (!paketPerSoal.has(ps.soal_id)) paketPerSoal.set(ps.soal_id, []);
+    paketPerSoal.get(ps.soal_id).push(pk.kode_paket);
+  });
+
+  const aktifList = stateMemori.bankSoal.filter(s => s.status_aktif !== false);
+  const dasar = aktifList.filter(s => {
+    if (soalPaketSet && !soalPaketSet.has(s.id)) return false;
+    if (fSubtes && s.subtes !== fSubtes) return false;
+    if (q) {
+      const gab = teks(`${s.kode_soal} ${s.topik_materi || ''} ${s.pertanyaan || ''} ${s.opsi_a || ''} ${s.opsi_b || ''} ${s.opsi_c || ''} ${s.opsi_d || ''} ${s.opsi_e || ''}`);
+      if (!gab.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const jmlButuh = dasar.filter(apakahSoalButuhGambar).length;
+  const btnChip = document.getElementById('btn-m3-soal-butuh-gambar');
+  const badgeChip = document.getElementById('m3-soal-butuh-badge');
+  if (badgeChip) badgeChip.textContent = String(jmlButuh);
+  if (btnChip) {
+    btnChip.classList.toggle('aktif', hanyaButuh);
+    btnChip.setAttribute('aria-pressed', hanyaButuh ? 'true' : 'false');
+  }
+
+  const filtered = hanyaButuh ? dasar.filter(apakahSoalButuhGambar) : dasar;
+  const ringkasEl = document.getElementById('m3-soal-ringkasan-teks');
+  if (ringkasEl) {
+    ringkasEl.textContent = `Menampilkan ${filtered.length} dari ${aktifList.length} soal aktif (${jmlButuh} terdeteksi butuh gambar).`;
+  }
+
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="5" class="dnc-tabel-kosong">${hanyaButuh ? 'Tidak ada soal yang membutuhkan gambar pada filter saat ini.' : 'Belum ada soal yang cocok dengan filter.'}</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(s => {
+    const media = hitungMediaSoal(s);
+    const butuh = apakahSoalButuhGambar(s);
+    const pkList = paketPerSoal.get(s.id) || [];
+    const ringkasTeks = String(s.pertanyaan || '').trim();
+    const potongTeks = ringkasTeks.length > 140 ? `${ringkasTeks.slice(0, 140)}...` : ringkasTeks;
+    const infoKunci = s.subtes === 'TKP'
+      ? `TKP (${s.bobot_a || 0}/${s.bobot_b || 0}/${s.bobot_c || 0}/${s.bobot_d || 0}/${s.bobot_e || 0})`
+      : `Kunci: ${s.kunci_jawaban || '-'}`;
+
+    const thumbHtml = media.total
+      ? `<div class="dnc-soal-thumb-strip">${media.daftar.slice(0, 4).map(m =>
+          `<img src="${esc(m.url)}" alt="${esc(m.label)}" title="${esc(m.label)} — klik untuk perbesar" class="dnc-soal-thumb-mini" loading="lazy" data-dnc-zoom-src="${esc(m.url)}" data-dnc-zoom-caption="${esc(s.kode_soal)} • ${esc(m.label)}">`
+        ).join('')}${media.total > 4 ? `<span class="dnc-badge dnc-badge-netral">+${media.total - 4}</span>` : ''}</div>`
+      : `<span style="font-size:12px;color:var(--text-muted);">Belum ada gambar</span>`;
+
+    const statusHtml = butuh
+      ? `<span class="dnc-soal-butuh-tag">Butuh Gambar</span>${media.total ? `<div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${media.total} media terpasang</div>` : ''}`
+      : (media.total > 0
+        ? `<span class="dnc-badge dnc-badge-sukses">${media.total} Gambar Siap</span>`
+        : `<span class="dnc-badge dnc-badge-netral">Teks Saja</span>`);
+
+    return `
+      <tr>
+        <td data-label="Kode & Subtes">
+          <strong>${esc(s.kode_soal)}</strong>
+          <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">
+            <span class="dnc-badge dnc-badge-primer">${esc(s.subtes)}</span>
+            <span class="dnc-badge dnc-badge-netral">${esc(s.tingkat_kesulitan || 'Sedang')}</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">${esc(s.topik_materi || '-')}</div>
+        </td>
+        <td data-label="Pertanyaan & Opsi">
+          <div style="font-size:13px;line-height:1.45;color:var(--text-main);">${esc(potongTeks)}</div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">
+            ${esc(infoKunci)}${pkList.length ? ` • Paket: <code>${esc(pkList.slice(0, 2).join(', '))}${pkList.length > 2 ? ` +${pkList.length - 2}` : ''}</code>` : ''}
+          </div>
+        </td>
+        <td data-label="Pratinjau Media">${thumbHtml}</td>
+        <td data-label="Status Gambar">${statusHtml}</td>
+        <td data-label="Aksi">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="dnc-btn dnc-btn-primer dnc-btn-kecil" data-m3-soal-edit="${esc(s.id)}">Edit / Gambar</button>
+            <button type="button" class="dnc-btn dnc-btn-bahaya dnc-btn-kecil" data-m3-soal-hapus="${esc(s.id)}">Hapus</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  tbody.querySelectorAll('[data-m3-soal-edit]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const soal = stateMemori.bankSoal.find(x => x.id === btn.dataset.m3SoalEdit);
+      if (soal) bukaModalFormSoal(soal);
+    });
+  });
+
+  tbody.querySelectorAll('[data-m3-soal-hapus]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const soal = stateMemori.bankSoal.find(x => x.id === btn.dataset.m3SoalHapus);
+      if (!soal) return;
+      const ya = await konfirmasiAksi(
+        'Hapus / Arsipkan Soal?',
+        `Soal "${soal.kode_soal}" akan dihapus permanen jika belum pernah dipakai sesi ujian, atau diarsipkan agar riwayat nilai peserta tetap utuh.`
+      );
+      if (!ya) return;
+      try {
+        const media = hitungMediaSoal(soal);
+        const res = await DB.hapusAtauArsipSoal(soal.id);
+        if (res.mode !== 'arsip' && media.daftar.length) {
+          await Promise.allSettled(media.daftar.map(m => hapusGambarDariR2(m.url)));
+        }
+        tampilkanToast(res.mode === 'arsip' ? 'Soal sudah memiliki riwayat ujian, status diarsipkan.' : 'Soal berhasil dihapus.', 'sukses');
+        stateMemori.sudahDimuat.m1 = false;
+        stateMemori.sudahDimuat.m4 = false;
+        await muatMenuM3(true);
+      } catch (e) {
+        tampilkanToast(e.message, 'error');
+      }
+    });
+  });
+}
+
+function buatSlotEditorGambarHtml(kunci, label, urlSaatIni = '') {
+  const url = sanitasiUrlGambarSoal(urlSaatIni);
+  const isiPreview = url ? `
+    <div class="dnc-img-preview-box">
+      <img src="${esc(url)}" alt="${esc(label)}" class="dnc-img-preview-img" data-dnc-zoom-src="${esc(url)}" data-dnc-zoom-caption="${esc(label)}">
+      <div class="dnc-img-preview-bar">
+        <span class="dnc-img-preview-meta">${url.startsWith('data:') ? 'Pratinjau lokal (mode preview)' : 'Tersimpan di Cloudflare R2 • klik gambar untuk zoom'}</span>
+        <div class="dnc-img-preview-aksi">
+          <button type="button" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" data-img-pilih="${esc(kunci)}">Ganti</button>
+          <button type="button" class="dnc-btn dnc-btn-bahaya dnc-btn-kecil" data-img-hapus="${esc(kunci)}">Hapus</button>
+        </div>
+      </div>
+    </div>
+  ` : `
+    <div class="dnc-img-zona" tabindex="0" data-img-zona="${esc(kunci)}">
+      <div class="dnc-img-zona-judul">${esc(label)}</div>
+      <div class="dnc-img-zona-sub">Klik area ini lalu tekan <kbd class="dnc-img-zona-kbd">Ctrl+V</kbd> (Snipping Tool), seret file, atau pilih gambar</div>
+      <div class="dnc-img-zona-aksi">
+        <button type="button" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" data-img-pilih="${esc(kunci)}">
+          <svg class="dnc-ikon dnc-ikon-sm" aria-hidden="true"><use href="#icon-upload"></use></svg>
+          <span>Pilih Gambar</span>
+        </button>
+      </div>
+    </div>
+  `;
+  return `
+    <div data-img-slot="${esc(kunci)}">
+      <input type="file" accept="image/*" class="dnc-disembunyikan" data-img-file="${esc(kunci)}">
+      <div data-img-konten="${esc(kunci)}">${isiPreview}</div>
+    </div>
+  `;
+}
+
+function bukaModalFormSoal(dataEdit = null) {
+  const isEdit = Boolean(dataEdit);
+  const subtesAwal = dataEdit?.subtes || 'TIU';
+  const mediaAwal = hitungMediaSoal(dataEdit || {});
+  const adaGambarOpsiAwal = Object.values(mediaAwal.opsi).some(Boolean);
+  const konfigR2 = ambilKonfigR2();
+
+  const mediaState = {
+    utama: mediaAwal.utama,
+    a: mediaAwal.opsi.A || '',
+    b: mediaAwal.opsi.B || '',
+    c: mediaAwal.opsi.C || '',
+    d: mediaAwal.opsi.D || '',
+    e: mediaAwal.opsi.E || ''
+  };
+  const urlAsliSet = new Set(Object.values(mediaState).filter(Boolean));
+  const urlBaruDiunggah = new Set();
+  const urlLamaUntukDihapus = new Set();
+  let zonaAktif = 'utama';
+  let sedangUpload = 0;
+
+  const peringatanR2 = (!IS_PREVIEW && !konfigR2.siap)
+    ? `<div class="dnc-peringatan-box" style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#FFFBEB;border:1px solid #F59E0B;color:#92400E;font-size:12.5px;">Konfigurasi Cloudflare Worker R2 belum diisi. Anda tetap dapat menyimpan teks soal, atau lengkapi URL Worker &amp; Kunci Rahasia di menu <strong>Pengaturan Sistem</strong> untuk mengunggah gambar.</div>`
+    : '';
+
+  bukaModal({
+    judul: isEdit ? `Edit Soal & Gambar — ${dataEdit.kode_soal}` : 'Tambah Soal & Media Gambar',
+    lebar: true,
+    isiHtml: `
+      <form id="form-m3-soal" class="dnc-form">
+        ${peringatanR2}
+        <div class="dnc-form-baris" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
+          <div class="dnc-grup-input">
+            <label for="f-soal-kode" class="dnc-label dnc-label-wajib">Kode Soal</label>
+            <input type="text" id="f-soal-kode" class="dnc-input" value="${esc(dataEdit?.kode_soal || '')}" placeholder="Misal: TIU-FIG-001" required>
+          </div>
+          <div class="dnc-grup-input">
+            <label for="f-soal-subtes" class="dnc-label dnc-label-wajib">Subtes</label>
+            <select id="f-soal-subtes" class="dnc-select">
+              <option value="TWK" ${subtesAwal === 'TWK' ? 'selected' : ''}>TWK</option>
+              <option value="TIU" ${subtesAwal === 'TIU' ? 'selected' : ''}>TIU</option>
+              <option value="TKP" ${subtesAwal === 'TKP' ? 'selected' : ''}>TKP</option>
+            </select>
+          </div>
+          <div class="dnc-grup-input">
+            <label for="f-soal-kesulitan" class="dnc-label">Tingkat Kesulitan</label>
+            <select id="f-soal-kesulitan" class="dnc-select">
+              <option value="Mudah" ${(dataEdit?.tingkat_kesulitan || '') === 'Mudah' ? 'selected' : ''}>Mudah</option>
+              <option value="Sedang" ${(dataEdit?.tingkat_kesulitan || 'Sedang') === 'Sedang' ? 'selected' : ''}>Sedang</option>
+              <option value="Sulit" ${(dataEdit?.tingkat_kesulitan || '') === 'Sulit' ? 'selected' : ''}>Sulit</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="dnc-form-baris">
+          <div class="dnc-grup-input">
+            <label for="f-soal-topik" class="dnc-label">Topik Materi</label>
+            <input type="text" id="f-soal-topik" class="dnc-input" value="${esc(dataEdit?.topik_materi || '')}" placeholder="Contoh: Figural Rotasi / Silogisme / Pilar Negara">
+          </div>
+          <div class="dnc-grup-input" style="justify-content:flex-end;">
+            <label class="dnc-img-opsi-toggle" for="f-soal-butuh-gambar">
+              <input type="checkbox" id="f-soal-butuh-gambar" ${apakahSoalButuhGambar(dataEdit) ? 'checked' : ''}>
+              <span>Tandai soal ini masih <strong>Butuh Gambar</strong></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="dnc-grup-input">
+          <label for="f-soal-pertanyaan" class="dnc-label dnc-label-wajib">Teks Pertanyaan</label>
+          <textarea id="f-soal-pertanyaan" class="dnc-textarea" rows="3" placeholder="Tulis pertanyaan soal di sini..." required>${esc(dataEdit?.pertanyaan || '')}</textarea>
+        </div>
+
+        <div class="dnc-img-editor-blok">
+          <label class="dnc-label">Gambar Utama Soal (Opsional — Otomatis Kompres WebP ke R2)</label>
+          ${buatSlotEditorGambarHtml('utama', 'Gambar Utama Soal', mediaState.utama)}
+        </div>
+
+        <div class="dnc-grup-input">
+          <label class="dnc-label">Teks Opsi Jawaban (A–E)</label>
+          <div class="dnc-form-baris" style="grid-template-columns:1fr;gap:8px;">
+            ${['A', 'B', 'C', 'D', 'E'].map(h => `
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span class="dnc-badge dnc-badge-netral" style="min-width:28px;justify-content:center;">${h}</span>
+                <input type="text" id="f-soal-opsi-${h.toLowerCase()}" class="dnc-input" value="${esc(dataEdit?.[`opsi_${h.toLowerCase()}`] || '')}" placeholder="Teks opsi ${h} (boleh kosong jika opsi memakai gambar)">
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="dnc-img-editor-blok">
+          <label class="dnc-img-opsi-toggle" for="f-soal-toggle-img-opsi">
+            <input type="checkbox" id="f-soal-toggle-img-opsi" ${adaGambarOpsiAwal ? 'checked' : ''}>
+            <span>Tambahkan <strong>Gambar pada Opsi Jawaban (A–E)</strong> — cocok untuk soal TIU Figural</span>
+          </label>
+          <div id="f-soal-grid-img-opsi" class="dnc-img-opsi-grid ${adaGambarOpsiAwal ? '' : 'dnc-disembunyikan'}" style="margin-top:10px;">
+            ${['a', 'b', 'c', 'd', 'e'].map(k => `
+              <div class="dnc-img-opsi-item">
+                ${buatSlotEditorGambarHtml(k, `Gambar Opsi ${k.toUpperCase()}`, mediaState[k])}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div id="f-soal-blok-kunci" class="dnc-grup-input ${subtesAwal === 'TKP' ? 'dnc-disembunyikan' : ''}">
+          <label for="f-soal-kunci" class="dnc-label dnc-label-wajib">Kunci Jawaban (TWK / TIU)</label>
+          <select id="f-soal-kunci" class="dnc-select" style="max-width:220px;">
+            ${['A', 'B', 'C', 'D', 'E'].map(h => `<option value="${h}" ${(dataEdit?.kunci_jawaban || 'A') === h ? 'selected' : ''}>Opsi ${h}</option>`).join('')}
+          </select>
+        </div>
+
+        <div id="f-soal-blok-bobot" class="dnc-grup-input ${subtesAwal === 'TKP' ? '' : 'dnc-disembunyikan'}">
+          <label class="dnc-label dnc-label-wajib">Bobot Nilai Opsi TKP (1 sampai 5)</label>
+          <div class="dnc-form-baris" style="grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;">
+            ${['a', 'b', 'c', 'd', 'e'].map((k, idx) => `
+              <div>
+                <label for="f-soal-bobot-${k}" class="dnc-label">Opsi ${k.toUpperCase()}</label>
+                <input type="number" id="f-soal-bobot-${k}" class="dnc-input" min="0" max="5" value="${esc(dataEdit?.[`bobot_${k}`] ?? (idx === 0 ? 5 : 5 - idx))}">
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="dnc-grup-input">
+          <label for="f-soal-pembahasan" class="dnc-label">Pembahasan Jawaban</label>
+          <textarea id="f-soal-pembahasan" class="dnc-textarea" rows="3" placeholder="Tulis penjelasan langkah atau dasar hukum jawaban...">${esc(dataEdit?.pembahasan || '')}</textarea>
+        </div>
+      </form>
+    `,
+    aksiHtml: `
+      <button type="button" class="dnc-btn dnc-btn-sekunder" id="btn-m3-soal-batal">Batal</button>
+      <button type="submit" form="form-m3-soal" class="dnc-btn dnc-btn-primer" id="btn-m3-soal-simpan">${isEdit ? 'Simpan Perubahan' : 'Simpan Soal'}</button>
+    `
+  });
+
+  const modalEl = document.getElementById('dnc-modal-isi');
+  const labelSlot = k => (k === 'utama' ? 'Gambar Utama Soal' : `Gambar Opsi ${k.toUpperCase()}`);
+
+  const tandaiZonaAktif = kunci => {
+    zonaAktif = kunci;
+    modalEl.querySelectorAll('[data-img-zona]').forEach(z => {
+      z.classList.toggle('dnc-img-zona-fokus', z.dataset.imgZona === kunci);
+    });
+  };
+
+  const renderSlot = (kunci, loadingPesan = '') => {
+    const konten = modalEl.querySelector(`[data-img-konten="${kunci}"]`);
+    if (!konten) return;
+    if (loadingPesan) {
+      konten.innerHTML = `<div class="dnc-img-loading"><span class="dnc-img-spinner" aria-hidden="true"></span><span>${esc(loadingPesan)}</span></div>`;
+      return;
+    }
+    const url = mediaState[kunci];
+    const tmp = document.createElement('div');
+    tmp.innerHTML = buatSlotEditorGambarHtml(kunci, labelSlot(kunci), url);
+    const baru = tmp.querySelector(`[data-img-konten="${kunci}"]`);
+    konten.innerHTML = baru ? baru.innerHTML : '';
+    ikatEventSlot(kunci);
+  };
+
+  const prosesFileSlot = async (kunci, file) => {
+    if (!file) return;
+    sedangUpload++;
+    renderSlot(kunci, 'Mengompresi WebP & mengunggah ke R2...');
+    try {
+      const folder = kunci === 'utama' ? 'soal' : 'opsi';
+      const hasil = await uploadGambarKeR2(file, folder);
+      const urlLama = mediaState[kunci];
+      if (urlLama && urlLama !== hasil.url) {
+        if (urlBaruDiunggah.has(urlLama)) {
+          hapusGambarDariR2(urlLama);
+          urlBaruDiunggah.delete(urlLama);
+        } else if (urlAsliSet.has(urlLama)) {
+          urlLamaUntukDihapus.add(urlLama);
+        }
+      }
+      mediaState[kunci] = hasil.url;
+      urlBaruDiunggah.add(hasil.url);
+      const cbButuh = document.getElementById('f-soal-butuh-gambar');
+      if (cbButuh && cbButuh.checked) cbButuh.checked = false;
+      const kb = Math.max(1, Math.round((hasil.size || 0) / 1024));
+      tampilkanToast(`${labelSlot(kunci)} siap (${kb} KB WebP). Klik Simpan untuk menerapkan.`, 'sukses');
+    } catch (err) {
+      tampilkanToast(err.message || 'Gagal mengunggah gambar.', 'error');
+    } finally {
+      sedangUpload = Math.max(0, sedangUpload - 1);
+      renderSlot(kunci);
+    }
+  };
+
+  const ikatEventSlot = kunci => {
+    const slot = modalEl.querySelector(`[data-img-slot="${kunci}"]`);
+    if (!slot) return;
+    const inputEl = slot.querySelector(`[data-img-file="${kunci}"]`);
+    const zona = slot.querySelector(`[data-img-zona="${kunci}"]`);
+
+    slot.querySelectorAll(`[data-img-pilih="${kunci}"]`).forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        tandaiZonaAktif(kunci);
+        if (inputEl) {
+          inputEl.value = '';
+          inputEl.click();
+        }
+      });
+    });
+
+    slot.querySelectorAll(`[data-img-hapus="${kunci}"]`).forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        const urlLama = mediaState[kunci];
+        if (urlLama) {
+          if (urlBaruDiunggah.has(urlLama)) {
+            hapusGambarDariR2(urlLama);
+            urlBaruDiunggah.delete(urlLama);
+          } else if (urlAsliSet.has(urlLama)) {
+            urlLamaUntukDihapus.add(urlLama);
+          }
+        }
+        mediaState[kunci] = '';
+        renderSlot(kunci);
+        tandaiZonaAktif(kunci);
+      });
+    });
+
+    if (zona) {
+      zona.addEventListener('click', () => tandaiZonaAktif(kunci));
+      zona.addEventListener('focus', () => tandaiZonaAktif(kunci));
+      zona.addEventListener('dragover', e => {
+        e.preventDefault();
+        zona.classList.add('is-dragover');
+      });
+      zona.addEventListener('dragleave', () => zona.classList.remove('is-dragover'));
+      zona.addEventListener('drop', e => {
+        e.preventDefault();
+        zona.classList.remove('is-dragover');
+        tandaiZonaAktif(kunci);
+        const file = e.dataTransfer?.files?.[0];
+        if (file) prosesFileSlot(kunci, file);
+      });
+    }
+  };
+
+  ['utama', 'a', 'b', 'c', 'd', 'e'].forEach(k => {
+    const inputEl = modalEl.querySelector(`[data-img-file="${k}"]`);
+    if (inputEl) {
+      inputEl.addEventListener('change', () => {
+        const file = inputEl.files?.[0];
+        if (file) prosesFileSlot(k, file);
+      });
+    }
+    ikatEventSlot(k);
+  });
+  tandaiZonaAktif('utama');
+
+  const onModalPaste = e => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    let fileGambar = null;
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        fileGambar = item.getAsFile();
+        break;
+      }
+    }
+    if (!fileGambar) return;
+    e.preventDefault();
+    const gridOpsi = document.getElementById('f-soal-grid-img-opsi');
+    const targetKunci = (zonaAktif !== 'utama' && gridOpsi && !gridOpsi.classList.contains('dnc-disembunyikan'))
+      ? zonaAktif
+      : 'utama';
+    prosesFileSlot(targetKunci, fileGambar);
+  };
+  document.addEventListener('paste', onModalPaste);
+  stateMemori.modalPasteCleanup = () => document.removeEventListener('paste', onModalPaste);
+
+  document.getElementById('f-soal-subtes').addEventListener('change', e => {
+    const isTkp = e.target.value === 'TKP';
+    document.getElementById('f-soal-blok-kunci').classList.toggle('dnc-disembunyikan', isTkp);
+    document.getElementById('f-soal-blok-bobot').classList.toggle('dnc-disembunyikan', !isTkp);
+  });
+
+  document.getElementById('f-soal-toggle-img-opsi').addEventListener('change', e => {
+    document.getElementById('f-soal-grid-img-opsi').classList.toggle('dnc-disembunyikan', !e.target.checked);
+    if (!e.target.checked && zonaAktif !== 'utama') tandaiZonaAktif('utama');
+  });
+
+  document.getElementById('btn-m3-soal-batal').addEventListener('click', () => {
+    if (urlBaruDiunggah.size) {
+      urlBaruDiunggah.forEach(u => { hapusGambarDariR2(u); });
+    }
+    tutupModal();
+  });
+
+  document.getElementById('form-m3-soal').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (sedangUpload > 0) {
+      tampilkanToast('Tunggu proses unggah gambar selesai sebelum menyimpan.', 'peringatan');
+      return;
+    }
+    const kode = document.getElementById('f-soal-kode').value.trim();
+    const subtes = document.getElementById('f-soal-subtes').value;
+    const kesulitan = document.getElementById('f-soal-kesulitan').value;
+    const topik = document.getElementById('f-soal-topik').value.trim();
+    const pertanyaan = document.getElementById('f-soal-pertanyaan').value.trim();
+    const pembahasan = document.getElementById('f-soal-pembahasan').value.trim();
+    const butuhGambar = document.getElementById('f-soal-butuh-gambar').checked;
+    const pakaiImgOpsi = document.getElementById('f-soal-toggle-img-opsi').checked;
+
+    const opsiTeks = {};
+    for (const k of ['a', 'b', 'c', 'd', 'e']) {
+      opsiTeks[k] = document.getElementById(`f-soal-opsi-${k}`).value.trim();
+      const imgOpsi = pakaiImgOpsi ? mediaState[k] : '';
+      if (!opsiTeks[k] && !imgOpsi) {
+        tampilkanToast(`Opsi ${k.toUpperCase()} harus memiliki teks atau gambar.`, 'peringatan');
+        return;
+      }
+    }
+    if (!kode || !pertanyaan) {
+      tampilkanToast('Kode soal dan teks pertanyaan wajib diisi.', 'peringatan');
+      return;
+    }
+
+    let kunci = '';
+    const bobot = { bobot_a: 0, bobot_b: 0, bobot_c: 0, bobot_d: 0, bobot_e: 0 };
+    if (subtes === 'TKP') {
+      for (const k of ['a', 'b', 'c', 'd', 'e']) {
+        bobot[`bobot_${k}`] = Math.max(0, Math.min(5, Number(document.getElementById(`f-soal-bobot-${k}`).value || 0)));
+      }
+    } else {
+      kunci = document.getElementById('f-soal-kunci').value || 'A';
+      bobot[`bobot_${kunci.toLowerCase()}`] = 5;
+    }
+
+    if (!pakaiImgOpsi) {
+      for (const k of ['a', 'b', 'c', 'd', 'e']) {
+        const u = mediaState[k];
+        if (u) {
+          if (urlBaruDiunggah.has(u)) {
+            hapusGambarDariR2(u);
+            urlBaruDiunggah.delete(u);
+          } else if (urlAsliSet.has(u)) {
+            urlLamaUntukDihapus.add(u);
+          }
+          mediaState[k] = '';
+        }
+      }
+    }
+
+    const payload = {
+      kode_soal: kode,
+      subtes,
+      topik_materi: topik,
+      tingkat_kesulitan: kesulitan,
+      pertanyaan,
+      url_gambar: mediaState.utama || '',
+      opsi_a: opsiTeks.a,
+      opsi_b: opsiTeks.b,
+      opsi_c: opsiTeks.c,
+      opsi_d: opsiTeks.d,
+      opsi_e: opsiTeks.e,
+      opsi_a_gambar: mediaState.a || '',
+      opsi_b_gambar: mediaState.b || '',
+      opsi_c_gambar: mediaState.c || '',
+      opsi_d_gambar: mediaState.d || '',
+      opsi_e_gambar: mediaState.e || '',
+      butuh_gambar: butuhGambar,
+      kunci_jawaban: kunci,
+      ...bobot,
+      pembahasan,
+      status_aktif: dataEdit ? dataEdit.status_aktif !== false : true,
+      ...(isEdit ? {} : { dibuat_oleh: stateMemori.userAktif?.id || null })
+    };
+
+    const btn = document.getElementById('btn-m3-soal-simpan');
+    await denganLoading(btn, 'Menyimpan...', async () => {
+      await DB.simpanSoal(payload, isEdit ? dataEdit.id : null);
+      urlBaruDiunggah.clear();
+      if (urlLamaUntukDihapus.size) {
+        await Promise.allSettled(Array.from(urlLamaUntukDihapus).map(u => hapusGambarDariR2(u)));
+      }
+      tutupModal();
+      tampilkanToast(isEdit ? 'Perubahan soal & gambar berhasil disimpan.' : 'Soal baru berhasil ditambahkan ke Bank Soal.', 'sukses');
+      stateMemori.sudahDimuat.m1 = false;
+      stateMemori.sudahDimuat.m4 = false;
+      await muatMenuM3(true);
+    });
+  });
+}
 // ===== AKHIR BLOK: DNC_M3_PAKET_TRYOUT =====
 
 // ===== BLOK: DNC_M4_RUANG_CAT =====
@@ -5775,33 +6615,35 @@ function renderSoalCATAktif() {
   btnRagu.textContent = jwb.tandai_ragu ? 'Batalkan Ragu-ragu' : 'Tandai Ragu-ragu';
 
   const slotGbr = document.getElementById('m4-soal-gambar-slot');
-  slotGbr.innerHTML = soal.url_gambar
-    ? `<div style="margin:10px 0;"><img src="${esc(soal.url_gambar)}" alt="Ilustrasi soal" style="max-width:100%;max-height:280px;border-radius:10px;border:1px solid var(--border);"></div>`
-    : '';
+  const urlSoalUtama = soal.url_gambar || soal.gambar_url || '';
+  slotGbr.innerHTML = renderMediaSoalHtml(urlSoalUtama, `Gambar Soal No. ${cat.indeks + 1}`);
 
   document.getElementById('m4-soal-pertanyaan').textContent = soal.pertanyaan;
 
   const daftarOpsi = [
-    { h: 'A', t: soal.opsi_a },
-    { h: 'B', t: soal.opsi_b },
-    { h: 'C', t: soal.opsi_c },
-    { h: 'D', t: soal.opsi_d },
-    { h: 'E', t: soal.opsi_e }
+    { h: 'A', t: soal.opsi_a, g: soal.opsi_a_gambar },
+    { h: 'B', t: soal.opsi_b, g: soal.opsi_b_gambar },
+    { h: 'C', t: soal.opsi_c, g: soal.opsi_c_gambar },
+    { h: 'D', t: soal.opsi_d, g: soal.opsi_d_gambar },
+    { h: 'E', t: soal.opsi_e, g: soal.opsi_e_gambar }
   ];
 
   const wadahOpsi = document.getElementById('m4-soal-opsi');
   wadahOpsi.innerHTML = daftarOpsi.map(op => {
     const aktif = jwb.jawaban_dipilih === op.h;
+    const mediaOpsiHtml = renderMediaOpsiHtml(op.g, op.h);
+    const teksOpsiHtml = op.t ? `<span class="dnc-opsi-teks">${esc(op.t)}</span>` : '';
     return `
       <button type="button" class="dnc-cat-opsi ${aktif ? 'terpilih' : ''}" data-opsi="${op.h}">
         <span class="dnc-cat-opsi-huruf">${op.h}</span>
-        <span>${esc(op.t)}</span>
+        <span class="dnc-opsi-isi-bungkus">${teksOpsiHtml}${mediaOpsiHtml}</span>
       </button>
     `;
   }).join('');
 
   wadahOpsi.querySelectorAll('[data-opsi]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', async e => {
+      if (e.target.closest('[data-dnc-zoom-src]')) return;
       const huruf = btn.dataset.opsi;
       const sekarang = cat.jawabanMap[soal.soal_id] || { jawaban_dipilih: '', tandai_ragu: false };
       sekarang.jawaban_dipilih = huruf;
@@ -6307,9 +7149,38 @@ async function tampilkanPembahasanSesi(sesiId, btn) {
         const benar = isTkp ? Number(it.skor_diperoleh) >= 4 : (it.jawaban_dipilih && it.jawaban_dipilih === it.kunci_jawaban);
         const badgeNilai = benar ? 'dnc-badge-sukses' : (it.jawaban_dipilih ? 'dnc-badge-bahaya' : 'dnc-badge-netral');
         const opsiMap = { A: it.opsi_a, B: it.opsi_b, C: it.opsi_c, D: it.opsi_d, E: it.opsi_e };
+        const mediaItem = hitungMediaSoal(it);
+        const adaGambarOpsi = Object.values(mediaItem.opsi).some(Boolean);
+        const mediaSoalBahas = renderMediaSoalHtml(mediaItem.utama, `Gambar Pembahasan No. ${it.nomor_urut}`);
+        const bobotMap = { A: it.bobot_a, B: it.bobot_b, C: it.bobot_c, D: it.bobot_d, E: it.bobot_e };
         const infoKunci = isTkp
           ? `Bobot Opsi — A:${it.bobot_a}, B:${it.bobot_b}, C:${it.bobot_c}, D:${it.bobot_d}, E:${it.bobot_e}`
-          : `Kunci Jawaban: ${it.kunci_jawaban} (${opsiMap[it.kunci_jawaban] || '-'})`;
+          : `Kunci Jawaban: ${it.kunci_jawaban}${opsiMap[it.kunci_jawaban] ? ` (${opsiMap[it.kunci_jawaban]})` : ''}`;
+
+        const opsiBahasHtml = adaGambarOpsi ? `
+          <div class="dnc-bahas-opsi-list">
+            ${['A', 'B', 'C', 'D', 'E'].map(h => {
+              const isKunci = isTkp ? Number(bobotMap[h]) === 5 : it.kunci_jawaban === h;
+              const isDipilih = it.jawaban_dipilih === h;
+              const clsItem = isKunci ? 'is-kunci' : (isDipilih && !benar ? 'is-pilihan-salah' : '');
+              const labelTag = isKunci
+                ? `<span class="dnc-badge dnc-badge-sukses">${isTkp ? 'Bobot 5' : 'Kunci'}</span>`
+                : (isDipilih ? `<span class="dnc-badge dnc-badge-bahaya">Pilihan Anda</span>` : (isTkp ? `<span class="dnc-badge dnc-badge-netral">Bobot ${esc(bobotMap[h] || 0)}</span>` : ''));
+              return `
+                <div class="dnc-bahas-opsi-item ${clsItem}">
+                  <span class="dnc-cat-opsi-huruf">${h}</span>
+                  <div class="dnc-opsi-isi-bungkus">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      ${opsiMap[h] ? `<span class="dnc-opsi-teks">${esc(opsiMap[h])}</span>` : ''}
+                      ${labelTag}
+                    </div>
+                    ${renderMediaOpsiHtml(mediaItem.opsi[h], h)}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : '';
 
         return `
           <div class="dnc-kartu" style="margin-bottom:12px;">
@@ -6321,9 +7192,11 @@ async function tampilkanPembahasanSesi(sesiId, btn) {
               </div>
               <span class="dnc-badge ${badgeNilai}">Skor: +${esc(it.skor_diperoleh || 0)}</span>
             </div>
+            ${mediaSoalBahas}
             <p style="font-size:14px;font-weight:500;margin-bottom:10px;line-height:1.55;">${esc(it.pertanyaan)}</p>
+            ${opsiBahasHtml}
             <div style="font-size:13px;display:grid;gap:4px;margin-bottom:10px;">
-              <div>Jawaban Anda: <strong>${it.jawaban_dipilih ? `${esc(it.jawaban_dipilih)}. ${esc(opsiMap[it.jawaban_dipilih] || '')}` : 'Tidak dijawab'}</strong></div>
+              <div>Jawaban Anda: <strong>${it.jawaban_dipilih ? `${esc(it.jawaban_dipilih)}${opsiMap[it.jawaban_dipilih] ? `. ${esc(opsiMap[it.jawaban_dipilih])}` : ''}` : 'Tidak dijawab'}</strong></div>
               <div style="color:#047857;">${esc(infoKunci)}</div>
             </div>
             <div style="background:var(--bg-soft, #F8FAFC);border-left:3px solid var(--primary);padding:10px 12px;border-radius:6px;font-size:13px;line-height:1.5;">
@@ -6917,6 +7790,10 @@ function isiFormPengaturanM7(muatDropdownWilayah = true) {
   document.getElementById('set-pg-cumlaude-total').value = s.pg_cumlaude_total || '311';
   const elGas = document.getElementById('set-gas-url');
   if (elGas) elGas.value = s.gas_reset_sandi_url || '';
+  const elR2Url = document.getElementById('set-r2-worker-url');
+  if (elR2Url) elR2Url.value = s.r2_worker_url || '';
+  const elR2Secret = document.getElementById('set-r2-secret');
+  if (elR2Secret) elR2Secret.value = s.r2_upload_secret || '';
 
   const petaFasilitas = [
     ['set-ebook-gratis-judul', s.ebook_gratis_judul || 'E-Book Ringkasan Materi SKD'],
@@ -7241,7 +8118,23 @@ function pasangSemuaEvent() {
   document.getElementById('btn-keluar-desktop').addEventListener('click', prosesKeluar);
   document.getElementById('btn-keluar-hp').addEventListener('click', prosesKeluar);
 
-  // Overlay & Modal
+  // Overlay, Modal & Lightbox Zoom Gambar
+  document.getElementById('btn-eye-r2-secret')?.addEventListener('click', function () {
+    togglePassword('set-r2-secret', this);
+  });
+  document.getElementById('btn-lightbox-tutup')?.addEventListener('click', tutupLightboxGambar);
+  document.getElementById('dnc-lightbox')?.addEventListener('click', e => {
+    if (e.target.id === 'dnc-lightbox') tutupLightboxGambar();
+  });
+  document.addEventListener('click', e => {
+    const imgZoom = e.target.closest('[data-dnc-zoom-src]');
+    if (!imgZoom) return;
+    const src = imgZoom.getAttribute('data-dnc-zoom-src') || '';
+    if (!src) return;
+    e.preventDefault();
+    e.stopPropagation();
+    bukaLightboxGambar(src, imgZoom.getAttribute('data-dnc-zoom-caption') || '');
+  });
   document.getElementById('btn-modal-tutup').addEventListener('click', tutupModal);
   document.getElementById('dnc-modal').addEventListener('click', e => {
     if (e.target.id === 'dnc-modal') tutupModal();
@@ -7254,9 +8147,12 @@ function pasangSemuaEvent() {
   });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
+      const lightboxEl = document.getElementById('dnc-lightbox');
       const modalEl = document.getElementById('dnc-modal');
       const sheetEl = document.getElementById('dnc-sheet-lainnya');
-      if (modalEl && !modalEl.classList.contains('dnc-disembunyikan')) {
+      if (lightboxEl && !lightboxEl.classList.contains('dnc-disembunyikan')) {
+        tutupLightboxGambar();
+      } else if (modalEl && !modalEl.classList.contains('dnc-disembunyikan')) {
         tutupModal();
       } else if (sheetEl && !sheetEl.classList.contains('dnc-disembunyikan')) {
         sheetEl.classList.add('dnc-disembunyikan');
@@ -7271,7 +8167,7 @@ function pasangSemuaEvent() {
     await denganLoading(this, 'Memuat...', () => muatMenuM1(true));
   });
 
-  // M3 Paket Tryout
+  // M3 Paket Tryout & Subtab Bank Soal / Gambar
   document.getElementById('btn-m3-tambah').addEventListener('click', () => bukaModalFormPaket(null));
   const btnM3UploadPaket = document.getElementById('btn-m3-upload-paket');
   if (btnM3UploadPaket) btnM3UploadPaket.addEventListener('click', () => bukaModalUploadPaketSoal(null));
@@ -7279,6 +8175,17 @@ function pasangSemuaEvent() {
     const el = document.getElementById(id);
     if (el) el.addEventListener(id === 'm3-cari' ? 'input' : 'change', renderTabelM3);
   });
+  document.getElementById('tab-m3-paket')?.addEventListener('click', () => switchSubtabM3('paket'));
+  document.getElementById('tab-m3-soal')?.addEventListener('click', () => switchSubtabM3('soal'));
+  ['m3-soal-cari', 'm3-soal-filter-paket', 'm3-soal-filter-subtes'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener(id === 'm3-soal-cari' ? 'input' : 'change', renderTabelBankSoalM3);
+  });
+  document.getElementById('btn-m3-soal-butuh-gambar')?.addEventListener('click', () => {
+    stateMemori.m3FilterButuhGambar = !stateMemori.m3FilterButuhGambar;
+    renderTabelBankSoalM3();
+  });
+  document.getElementById('btn-m3-soal-tambah')?.addEventListener('click', () => bukaModalFormSoal(null));
 
   // M4 Ruang Ujian CAT
   document.getElementById('btn-m4-muat-ulang').addEventListener('click', async function () {
@@ -7472,6 +8379,7 @@ function pasangSemuaEvent() {
     }
 
     const daftarUrlFasilitas = [
+      ['URL Cloudflare Worker R2', 'set-r2-worker-url'],
       ['Tautan E-Book Gratis', 'set-ebook-gratis-url'],
       ['Tautan Grup Gratis', 'set-grup-gratis-url'],
       ['Tautan Ebook Premium', 'set-ebook-vip-url'],
@@ -7488,6 +8396,8 @@ function pasangSemuaEvent() {
 
     await denganLoading(btn, 'Menyimpan...', async () => {
       const gasUrl = (document.getElementById('set-gas-url')?.value || '').trim();
+      const r2WorkerUrl = sanitasiUrlEksternal(document.getElementById('set-r2-worker-url')?.value || '').replace(/\/+$/, '');
+      const r2UploadSecret = (document.getElementById('set-r2-secret')?.value || '').trim();
       await DB.simpanBanyakPengaturan({
         nama_lembaga: nama,
         pg_twk_umum: document.getElementById('set-pg-twk').value || '65',
@@ -7496,6 +8406,8 @@ function pasangSemuaEvent() {
         pg_cumlaude_tiu: document.getElementById('set-pg-cumlaude-tiu').value || '85',
         pg_cumlaude_total: document.getElementById('set-pg-cumlaude-total').value || '311',
         gas_reset_sandi_url: gasUrl,
+        r2_worker_url: r2WorkerUrl,
+        r2_upload_secret: r2UploadSecret,
         ebook_gratis_judul: (document.getElementById('set-ebook-gratis-judul')?.value || '').trim() || 'E-Book Ringkasan Materi SKD',
         ebook_gratis_url: sanitasiUrlEksternal(document.getElementById('set-ebook-gratis-url')?.value || ''),
         grup_gratis_judul: (document.getElementById('set-grup-gratis-judul')?.value || '').trim() || 'Grup Belajar CPNS Gratis',

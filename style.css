@@ -2446,6 +2446,415 @@ body.dnc-auth-terbuka { overflow: hidden; }
   background: var(--bg);
 }
 
+/* ===== MANAJEMEN GAMBAR SOAL (CLOUDFLARE R2), FILTER BUTUH GAMBAR & LIGHTBOX ===== */
+.dnc-chip-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid #FCD34D;
+  background: var(--warning-soft);
+  color: #92400E;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.dnc-chip-filter:hover {
+  border-color: var(--warning);
+  background: #FEF3C7;
+}
+.dnc-chip-filter.aktif {
+  background: var(--warning);
+  border-color: #D97706;
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.28);
+}
+.dnc-chip-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(146, 64, 14, 0.14);
+  color: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.dnc-chip-filter.aktif .dnc-chip-filter-badge {
+  background: rgba(255, 255, 255, 0.24);
+  color: #FFFFFF;
+}
+.dnc-soal-ringkasan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.dnc-soal-thumb-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.dnc-soal-thumb-mini {
+  width: 44px;
+  height: 34px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  cursor: zoom-in;
+  flex-shrink: 0;
+}
+.dnc-soal-butuh-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--warning-soft);
+  border: 1px solid #FDE68A;
+  color: #B45309;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* Zona Upload / Paste Ctrl+V / Drag-Drop Gambar di Modal Edit Soal */
+.dnc-img-editor-blok {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.dnc-img-zona {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 112px;
+  padding: 14px 16px;
+  border: 1.5px dashed #A5B4FC;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  text-align: center;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.dnc-img-zona:hover {
+  border-color: var(--primary);
+  background: #F5F7FF;
+}
+.dnc-img-zona:focus-within,
+.dnc-img-zona.dnc-img-zona-fokus,
+.dnc-img-zona.is-dragover {
+  border-color: var(--primary);
+  border-style: solid;
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16);
+}
+.dnc-img-zona input[type="file"] {
+  display: none;
+}
+.dnc-img-zona-judul {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.dnc-img-zona-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.dnc-img-zona-kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--secondary);
+}
+.dnc-img-zona-aksi {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.dnc-img-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.dnc-img-preview-img {
+  max-width: 100%;
+  max-height: 220px;
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  object-fit: contain;
+  cursor: zoom-in;
+}
+.dnc-img-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+.dnc-img-preview-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+.dnc-img-preview-aksi {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.dnc-img-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.dnc-img-spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(79, 70, 229, 0.25);
+  border-top-color: var(--primary);
+  animation: dnc-putar 0.75s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes dnc-putar {
+  to { transform: rotate(360deg); }
+}
+
+/* Toggle & Grid Gambar Opsi A-E (Clean UX) */
+.dnc-img-opsi-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  cursor: pointer;
+  user-select: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.dnc-img-opsi-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+}
+.dnc-img-opsi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.dnc-img-opsi-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.dnc-img-opsi-item .dnc-img-zona {
+  min-height: 84px;
+  padding: 10px;
+}
+.dnc-img-opsi-item .dnc-img-preview-img {
+  max-height: 130px;
+}
+
+/* Tampilan Gambar Soal, Opsi & Pembahasan (CAT M4 & Pembahasan M6) */
+.dnc-soal-media {
+  margin: 10px 0 16px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
+}
+.dnc-soal-media-img {
+  max-width: 100%;
+  max-height: 360px;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  object-fit: contain;
+  cursor: zoom-in;
+  background: var(--surface);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+.dnc-soal-media-img:hover {
+  box-shadow: var(--shadow-md);
+}
+.dnc-soal-media-petunjuk {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.dnc-opsi-isi-bungkus {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.dnc-opsi-teks {
+  line-height: 1.5;
+  word-break: break-word;
+}
+.dnc-opsi-media {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dnc-opsi-media-img {
+  max-width: min(100%, 260px);
+  max-height: 180px;
+  width: auto;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  object-fit: contain;
+  cursor: zoom-in;
+}
+.dnc-bahas-opsi-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0;
+}
+.dnc-bahas-opsi-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: 13px;
+}
+.dnc-bahas-opsi-item.is-kunci {
+  border-color: #6EE7B7;
+  background: var(--accent-soft);
+}
+.dnc-bahas-opsi-item.is-pilihan-salah {
+  border-color: #FCA5A5;
+  background: var(--danger-soft);
+}
+
+/* Lightbox Zoom Gambar Soal (Desktop & HP) */
+.dnc-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.86);
+  backdrop-filter: blur(3px);
+}
+.dnc-lightbox-konten {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 94vw;
+  max-height: 92vh;
+}
+.dnc-lightbox-img {
+  max-width: 92vw;
+  max-height: 82vh;
+  width: auto;
+  height: auto;
+  border-radius: var(--radius);
+  background: #FFFFFF;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  object-fit: contain;
+}
+.dnc-lightbox-caption {
+  font-size: 13px;
+  color: #E2E8F0;
+  text-align: center;
+  max-width: 86vw;
+}
+.dnc-lightbox-tutup {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(15, 23, 42, 0.85);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.dnc-lightbox-tutup:hover {
+  background: #0F172A;
+  transform: scale(1.05);
+}
+
 /* ===== RESPONSIF TABLET (768px - 1023px) ===== */
 @media (max-width: 1023px) and (min-width: 768px) {
   :root { --sidebar-w: 212px; }
@@ -2460,6 +2869,7 @@ body.dnc-auth-terbuka { overflow: hidden; }
   .dnc-fasilitas-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dnc-fasilitas-admin-grid { grid-template-columns: 1fr; }
   .dnc-paket-upload-ringkas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dnc-img-opsi-grid { grid-template-columns: 1fr; }
   .dnc-konten-dalam { padding: 20px; }
 }
 /* ===== AKHIR BLOK: DNC_STYLE ===== */
@@ -2755,5 +3165,23 @@ body.dnc-auth-terbuka { overflow: hidden; }
   .dnc-paket-upload-pratinjau { max-height: 210px; }
   .dnc-paket-upload-manual summary { min-height: 44px; display: flex; align-items: center; }
   .dnc-paket-kelola-daftar { max-height: 230px; }
+
+  /* Manajemen Gambar Soal (R2), Filter Butuh Gambar & Lightbox di HP */
+  .dnc-chip-filter { width: 100%; justify-content: center; min-height: 44px; }
+  .dnc-soal-ringkasan { flex-direction: column; align-items: flex-start; }
+  .dnc-img-editor-blok { padding: 10px; }
+  .dnc-img-zona { min-height: 104px; padding: 12px 10px; }
+  .dnc-img-zona-aksi { width: 100%; }
+  .dnc-img-zona-aksi .dnc-btn { width: 100%; min-height: 44px; }
+  .dnc-img-preview-bar { flex-direction: column; align-items: stretch; }
+  .dnc-img-preview-aksi .dnc-btn { flex: 1; min-height: 44px; }
+  .dnc-img-opsi-toggle { min-height: 44px; }
+  .dnc-img-opsi-grid { grid-template-columns: 1fr; }
+  .dnc-soal-media { width: 100%; padding: 8px; }
+  .dnc-soal-media-img { max-height: 260px; margin: 0 auto; }
+  .dnc-opsi-media-img { max-width: 100%; max-height: 150px; }
+  .dnc-lightbox-backdrop { padding: 12px; }
+  .dnc-lightbox-img { max-width: 96vw; max-height: 78vh; }
+  .dnc-lightbox-tutup { top: 10px; right: 10px; width: 44px; height: 44px; }
 }
 /* ===== AKHIR BLOK: DNC_RESPONSIF_HP ===== */
