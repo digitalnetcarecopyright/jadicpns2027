@@ -681,11 +681,188 @@ function sanitasiUrlEksternal(urlRaw) {
   return '';
 }
 
+function dapatkanInfoHargaUpgrade(override = null) {
+  const s = override || stateMemori.pengaturan || {};
+  const nominal = Math.max(0, Math.round(Number(s.qris_nominal || 0)));
+  const hargaAsli = Math.max(0, Math.round(Number(s.qris_harga_asli || 0)));
+  const labelPromo = String(s.qris_label_promo || '').trim();
+  const adaPromo = nominal > 0 && hargaAsli > nominal;
+  const persenHemat = adaPromo ? Math.max(1, Math.round(((hargaAsli - nominal) / hargaAsli) * 100)) : 0;
+  return { nominal, hargaAsli, adaPromo, persenHemat, labelPromo };
+}
+
+function renderHtmlHargaUpgrade(opsi = {}) {
+  const info = dapatkanInfoHargaUpgrade(opsi.sumber || null);
+  const akhiran = opsi.akhiran !== undefined ? String(opsi.akhiran) : '';
+  const teksKosong = opsi.teksKosong || 'Upgrade via QRIS';
+  if (info.nominal <= 0) {
+    return `<span class="dnc-harga-promo-utama">${esc(teksKosong)}</span>`;
+  }
+  const teksUtama = `${formatRupiah(info.nominal)}${akhiran ? ` ${akhiran}` : ''}`;
+  if (!info.adaPromo) {
+    return `<span class="dnc-harga-promo-utama">${esc(teksUtama)}</span>`;
+  }
+  return `
+    <span class="dnc-harga-promo-wrap">
+      <span class="dnc-harga-promo-baris">
+        <span class="dnc-harga-asli-coret">${esc(formatRupiah(info.hargaAsli))}</span>
+        ${info.labelPromo ? `<span class="dnc-badge-promo">${esc(info.labelPromo)}</span>` : ''}
+        <span class="dnc-badge-hemat">Hemat ${info.persenHemat}%</span>
+      </span>
+      <span class="dnc-harga-promo-utama">${esc(teksUtama)}</span>
+    </span>
+  `;
+}
+
 function perbaruiHargaPremiumLogin() {
   const el = document.getElementById('login-harga-premium');
   if (!el) return;
-  const nominal = Number(stateMemori.pengaturan.qris_nominal || 0);
-  el.textContent = nominal > 0 ? `${formatRupiah(nominal)} (Sekali Bayar)` : 'Upgrade via QRIS';
+  el.innerHTML = renderHtmlHargaUpgrade({
+    akhiran: '(Sekali Bayar)',
+    teksKosong: 'Upgrade via QRIS'
+  });
+}
+
+function normalisasiKodeReferal(rawKode) {
+  return String(rawKode || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 24);
+}
+
+function buatKodeReferalPeserta(nama = '', seed = '') {
+  const prefix = String(nama || 'CAT')
+    .toUpperCase()
+    .replace(/[^A-Z]/g, '')
+    .slice(0, 3)
+    .padEnd(3, 'X');
+  const alfabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let acak = '';
+  const basis = String(seed || buatUUID()).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  for (let i = 0; i < 5; i++) {
+    const idx = basis.length > i
+      ? (basis.charCodeAt(i) + Math.floor(Math.random() * 13)) % alfabet.length
+      : Math.floor(Math.random() * alfabet.length);
+    acak += alfabet[idx];
+  }
+  return normalisasiKodeReferal(`${prefix}${acak}`);
+}
+
+function buatTautanReferal(kode) {
+  const bersih = normalisasiKodeReferal(kode);
+  try {
+    const u = new URL(location.href);
+    u.search = '';
+    u.hash = '';
+    if (bersih) u.searchParams.set('ref', bersih);
+    return u.toString();
+  } catch (_) {
+    return bersih ? `${location.origin}${location.pathname}?ref=${encodeURIComponent(bersih)}` : location.href;
+  }
+}
+
+function dapatkanPengaturanReferal() {
+  const s = stateMemori.pengaturan || {};
+  const aktif = String(s.ref_aktif ?? 'true') !== 'false';
+  const komisiNominal = Math.max(0, Math.round(Number(s.ref_komisi_nominal ?? 5000)));
+  const minKlaim = Math.max(0, Math.round(Number(s.ref_min_klaim ?? 20000)));
+  let tglMulai = Math.min(28, Math.max(1, Math.round(Number(s.ref_klaim_tgl_mulai ?? 1))));
+  let tglSelesai = Math.min(28, Math.max(1, Math.round(Number(s.ref_klaim_tgl_selesai ?? 5))));
+  if (tglSelesai < tglMulai) tglSelesai = tglMulai;
+  const syaratTier = s.ref_syarat_tier === 'Premium' ? 'Premium' : 'Semua';
+  const catatan = String(s.ref_catatan || '').trim() || 'Komisi otomatis tercatat saat teman yang Anda undang diaktifkan menjadi Premium. Klaim dibuka setiap awal bulan ke rekening bank atau e-wallet Anda.';
+  return { aktif, komisiNominal, minKlaim, tglMulai, tglSelesai, syaratTier, catatan };
+}
+
+function cekJendelaKlaimReferal(referensiDate = new Date()) {
+  const cfg = dapatkanPengaturanReferal();
+  const wibMs = referensiDate.getTime() + (7 * 3600 * 1000);
+  const wib = new Date(wibMs);
+  const tahun = wib.getUTCFullYear();
+  const bulan = wib.getUTCMonth() + 1;
+  const tanggal = wib.getUTCDate();
+  const namaBulanArr = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const namaBulan = `${namaBulanArr[bulan - 1] || ''} ${tahun}`;
+  const periodeBulan = `${tahun}-${String(bulan).padStart(2, '0')}`;
+  const dibuka = tanggal >= cfg.tglMulai && tanggal <= cfg.tglSelesai;
+  const bulanBerikutIdx = bulan % 12;
+  const tahunBerikut = bulan === 12 ? tahun + 1 : tahun;
+  const namaBulanBerikut = `${namaBulanArr[bulanBerikutIdx]} ${tahunBerikut}`;
+  const pesanJendela = dibuka
+    ? `Jendela klaim periode ${namaBulan} sedang DIBUKA (tanggal ${cfg.tglMulai}–${cfg.tglSelesai} WIB).`
+    : (tanggal < cfg.tglMulai
+      ? `Jendela klaim periode ${namaBulan} dibuka tanggal ${cfg.tglMulai}–${cfg.tglSelesai} ${namaBulan}.`
+      : `Jendela klaim awal bulan periode ini sudah tutup. Klaim berikutnya dibuka tanggal ${cfg.tglMulai}–${cfg.tglSelesai} ${namaBulanBerikut}.`);
+  return {
+    dibuka,
+    tanggalHariIni: tanggal,
+    periodeBulan,
+    namaBulan,
+    tglMulai: cfg.tglMulai,
+    tglSelesai: cfg.tglSelesai,
+    pesanJendela
+  };
+}
+
+async function salinTeksKeClipboard(teksNilai, pesanSukses = 'Berhasil disalin ke clipboard.') {
+  const nilai = String(teksNilai || '');
+  if (!nilai) return false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(nilai);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = nilai;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    tampilkanToast(pesanSukses, 'sukses');
+    return true;
+  } catch (_) {
+    tampilkanToast('Gagal menyalin otomatis. Silakan salin teks secara manual.', 'peringatan');
+    return false;
+  }
+}
+
+function deteksiKodeReferalDariUrl() {
+  let kode = '';
+  try {
+    const params = new URLSearchParams(location.search);
+    const dariUrl = normalisasiKodeReferal(params.get('ref') || params.get('referal') || '');
+    if (dariUrl) {
+      kode = dariUrl;
+      sessionStorage.setItem('dnc_ref_kode_url', dariUrl);
+    } else {
+      kode = normalisasiKodeReferal(sessionStorage.getItem('dnc_ref_kode_url') || '');
+    }
+  } catch (_) {}
+  stateMemori.refKodeUrl = kode;
+  return kode;
+}
+
+function sinkronkanInputReferalDaftar() {
+  const inp = document.getElementById('daftar-kode-referal');
+  const note = document.getElementById('daftar-referal-note');
+  if (!inp) return;
+  const kodeUrl = stateMemori.refKodeUrl || deteksiKodeReferalDariUrl();
+  if (kodeUrl && !inp.value.trim()) {
+    inp.value = kodeUrl;
+  }
+  const aktifKode = normalisasiKodeReferal(inp.value);
+  if (note) {
+    if (aktifKode) {
+      note.classList.remove('dnc-disembunyikan');
+      note.textContent = `Kode referal ${aktifKode} akan terhubung otomatis saat Anda menyelesaikan pendaftaran.`;
+    } else {
+      note.classList.add('dnc-disembunyikan');
+      note.textContent = '';
+    }
+  }
 }
 
 const DAFTAR_MENU = [
@@ -719,8 +896,17 @@ const stateMemori = {
     bmkg_terakhir_auto_tgl: '',
     qris_gambar_data: '',
     qris_nominal: '0',
+    qris_harga_asli: '0',
+    qris_label_promo: 'Promo Terbatas',
     qris_wa_admin: '',
     qris_instruksi: 'Scan barcode QRIS sesuai nominal, kirim bukti transfer ke WhatsApp Admin, lalu klik Saya Sudah Transfer untuk aktivasi akun Premium.',
+    ref_aktif: 'true',
+    ref_komisi_nominal: '5000',
+    ref_min_klaim: '20000',
+    ref_klaim_tgl_mulai: '1',
+    ref_klaim_tgl_selesai: '5',
+    ref_syarat_tier: 'Semua',
+    ref_catatan: 'Komisi otomatis tercatat saat teman yang Anda undang diaktifkan menjadi Premium. Klaim dibuka tanggal 1–5 setiap awal bulan ke rekening bank atau e-wallet Anda.',
     gas_reset_sandi_url: '',
     r2_worker_url: '',
     ebook_gratis_judul: 'E-Book Ringkasan Materi SKD',
@@ -752,6 +938,11 @@ const stateMemori = {
   paketTryout: [],
   m3SubtabAktif: 'paket',
   m3FilterButuhGambar: false,
+  m7SubtabAktif: 'pengguna',
+  m8RefSubtabAktif: 'undangan',
+  refKodeUrl: '',
+  referalSaya: null,
+  referalAdmin: { komisi: [], klaim: [], performa: [] },
   modalPasteCleanup: null,
   paketSoal: [],
   sesiUjian: [],
@@ -974,12 +1165,23 @@ async function buatMemoriPreview() {
         disinkronkan_pada: sekarang.toISOString()
       }
     ],
+    referal_komisi: [],
+    referal_klaim: [],
     pengaturan_sistem: [
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'nama_lembaga', nilai_pengaturan: 'Sistem Tryout CAT CPNS', keterangan: 'Nama lembaga penyelenggara', diperbarui_pada: kemarin.toISOString() },
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'bmkg_kode_adm4', nilai_pengaturan: '34.71.01.1001', keterangan: 'Kode wilayah ADM4 BMKG', diperbarui_pada: kemarin.toISOString() },
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'bmkg_jam_tarik', nilai_pengaturan: '06:00', keterangan: 'Jam penarikan otomatis harian BMKG (WIB)', diperbarui_pada: kemarin.toISOString() },
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_gambar_data', nilai_pengaturan: '', keterangan: 'Data gambar barcode QRIS pendaftaran (Base64)', diperbarui_pada: kemarin.toISOString() },
-      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_nominal', nilai_pengaturan: '0', keterangan: 'Biaya pendaftaran QRIS', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_nominal', nilai_pengaturan: '49000', keterangan: 'Biaya upgrade Premium QRIS', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_harga_asli', nilai_pengaturan: '99000', keterangan: 'Harga normal coret sebelum promo', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_label_promo', nilai_pengaturan: 'Promo Terbatas', keterangan: 'Label badge promo harga upgrade', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'ref_aktif', nilai_pengaturan: 'true', keterangan: 'Status aktif program referal', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'ref_komisi_nominal', nilai_pengaturan: '5000', keterangan: 'Nominal komisi per upgrade teman', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'ref_min_klaim', nilai_pengaturan: '20000', keterangan: 'Saldo minimal klaim komisi', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'ref_klaim_tgl_mulai', nilai_pengaturan: '1', keterangan: 'Tanggal mulai jendela klaim awal bulan', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'ref_klaim_tgl_selesai', nilai_pengaturan: '5', keterangan: 'Tanggal selesai jendela klaim awal bulan', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'ref_syarat_tier', nilai_pengaturan: 'Semua', keterangan: 'Syarat tier pengajak referal', diperbarui_pada: kemarin.toISOString() },
+      { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'ref_catatan', nilai_pengaturan: 'Komisi otomatis tercatat saat teman yang Anda undang diaktifkan menjadi Premium. Klaim dibuka tanggal 1–5 setiap awal bulan ke rekening bank atau e-wallet Anda.', keterangan: 'Ketentuan pencairan komisi referal', diperbarui_pada: kemarin.toISOString() },
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_wa_admin', nilai_pengaturan: '', keterangan: 'Nomor WhatsApp Admin konfirmasi pembayaran QRIS', diperbarui_pada: kemarin.toISOString() },
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'qris_instruksi', nilai_pengaturan: 'Scan barcode QRIS di atas menggunakan aplikasi e-wallet atau mobile banking, lalu kirim konfirmasi pembayaran agar akun segera diaktifkan.', keterangan: 'Instruksi pembayaran QRIS', diperbarui_pada: kemarin.toISOString() },
       { id: buatUUID(), dibuat_pada: kemarin.toISOString(), kunci_pengaturan: 'gas_reset_sandi_url', nilai_pengaturan: '', keterangan: 'URL Web App Google Apps Script untuk layanan Lupa Kata Sandi', diperbarui_pada: kemarin.toISOString() },
@@ -2304,12 +2506,15 @@ const DB = {
   async daftarPengguna() {
     if (IS_PREVIEW) return [...memoriPreview.pengguna];
     const sb = await inisialisasiSupabase();
-    const kolomFreemium = 'id,dibuat_pada,email,nama_lengkap,nomor_hp,role,instansi_tujuan,jenis_formasi,kode_provinsi,asal_provinsi,total_xp,status_aktif,tier_akses,status_pembayaran,kode_ref_daftar,catatan_pembayaran,dikonfirmasi_pada';
-    const res = await sb.from('pengguna').select(kolomFreemium).order('dibuat_pada', { ascending: false }).limit(200);
+    const kolomReferal = 'id,dibuat_pada,email,nama_lengkap,nomor_hp,role,instansi_tujuan,jenis_formasi,kode_provinsi,asal_provinsi,total_xp,status_aktif,tier_akses,status_pembayaran,kode_ref_daftar,catatan_pembayaran,dikonfirmasi_pada,kode_referal,direferensikan_oleh,kode_referal_dipakai';
+    const res = await sb.from('pengguna').select(kolomReferal).order('dibuat_pada', { ascending: false }).limit(200);
     if (!res.error) return (res.data || []).map(u => ({ ...u, tier_akses: dapatkanTierPengguna(u) }));
     const kodeErr = String(res.error.code || '');
     const msgErr = String(res.error.message || '').toLowerCase();
     if (kodeErr === '42703' || msgErr.includes('does not exist') || msgErr.includes('column')) {
+      const kolomFreemium = 'id,dibuat_pada,email,nama_lengkap,nomor_hp,role,instansi_tujuan,jenis_formasi,kode_provinsi,asal_provinsi,total_xp,status_aktif,tier_akses,status_pembayaran,kode_ref_daftar,catatan_pembayaran,dikonfirmasi_pada';
+      const fbRef = await sb.from('pengguna').select(kolomFreemium).order('dibuat_pada', { ascending: false }).limit(200);
+      if (!fbRef.error) return (fbRef.data || []).map(u => ({ kode_referal: '', direferensikan_oleh: null, kode_referal_dipakai: '', ...u, tier_akses: dapatkanTierPengguna(u) }));
       const kolomProv = 'id,dibuat_pada,email,nama_lengkap,nomor_hp,role,instansi_tujuan,jenis_formasi,kode_provinsi,asal_provinsi,total_xp,status_aktif,status_pembayaran,kode_ref_daftar,catatan_pembayaran,dikonfirmasi_pada';
       const fb0 = await sb.from('pengguna').select(kolomProv).order('dibuat_pada', { ascending: false }).limit(200);
       if (!fb0.error) return (fb0.data || []).map(u => ({ ...u, tier_akses: dapatkanTierPengguna(u) }));
@@ -2333,17 +2538,27 @@ const DB = {
     const payload = isPrem
       ? { status_aktif: true, tier_akses: 'Premium', status_pembayaran: 'Lunas', dikonfirmasi_pada: waktu }
       : { status_aktif: true, tier_akses: 'Gratis', status_pembayaran: 'Gratis', catatan_pembayaran: '', dikonfirmasi_pada: null };
+    let hasil;
     try {
-      return await DB.simpanPengguna(payload, userId);
+      hasil = await DB.simpanPengguna(payload, userId);
     } catch (err) {
       const msg = String(err?.message || '').toLowerCase();
       if (msg.includes('tier_akses') || msg.includes('column') || msg.includes('does not exist')) {
         const { tier_akses, ...tanpaTier } = payload;
-        const hasil = await DB.simpanPengguna(tanpaTier, userId);
-        return { ...hasil, tier_akses: isPrem ? 'Premium' : 'Gratis' };
+        const fb = await DB.simpanPengguna(tanpaTier, userId);
+        hasil = { ...fb, tier_akses: isPrem ? 'Premium' : 'Gratis' };
+      } else {
+        throw err;
       }
-      throw err;
     }
+    if (isPrem) {
+      try {
+        await DB.catatKomisiReferalOtomatis(userId);
+      } catch (errRef) {
+        console.warn('Pencatatan komisi referal otomatis dilewati:', errRef?.message || errRef);
+      }
+    }
+    return hasil;
   },
 
   async ajukanUpgradePremium(userId, catatan) {
@@ -3096,6 +3311,366 @@ const DB = {
 
     stateMemori.userAktif.password_hash = hashBaru;
     return true;
+  },
+
+  async validasiKodeReferal(kodeRaw) {
+    const kode = normalisasiKodeReferal(kodeRaw);
+    if (!kode) return { valid: false, pesan: '' };
+    if (IS_PREVIEW) {
+      await inisialisasiSupabase();
+      const pengajak = memoriPreview.pengguna.find(u => normalisasiKodeReferal(u.kode_referal) === kode && u.status_aktif);
+      if (!pengajak) return { valid: false, pesan: 'Kode referal tidak ditemukan.' };
+      return { valid: true, referrer_id: pengajak.id, nama_pengajak: pengajak.nama_lengkap, kode_referal: pengajak.kode_referal };
+    }
+    const sb = await inisialisasiSupabase();
+    const { data, error } = await sb.rpc('dnc_validasi_kode_referal', { p_kode: kode });
+    if (error) return { valid: false, pesan: '' };
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || !row.referrer_id) return { valid: false, pesan: 'Kode referal tidak ditemukan.' };
+    return { valid: true, ...row };
+  },
+
+  async hubungkanReferalPendaftaran(pesertaId, kodeRaw) {
+    const kode = normalisasiKodeReferal(kodeRaw);
+    if (!pesertaId || !kode) return null;
+    if (IS_PREVIEW) {
+      await inisialisasiSupabase();
+      const peserta = memoriPreview.pengguna.find(u => u.id === pesertaId);
+      const pengajak = memoriPreview.pengguna.find(u => normalisasiKodeReferal(u.kode_referal) === kode && u.id !== pesertaId);
+      if (!peserta || !pengajak) return null;
+      peserta.direferensikan_oleh = pengajak.id;
+      peserta.kode_referal_dipakai = pengajak.kode_referal;
+      const sudahAda = (memoriPreview.referal_komisi || []).some(k => k.peserta_id === pesertaId);
+      if (!sudahAda) {
+        memoriPreview.referal_komisi.unshift({
+          id: buatUUID(),
+          dibuat_pada: new Date().toISOString(),
+          referrer_id: pengajak.id,
+          peserta_id: peserta.id,
+          kode_referal: pengajak.kode_referal,
+          nominal_komisi: 0,
+          status_komisi: 'Menunggu Upgrade',
+          klaim_id: null,
+          dikonfirmasi_pada: null
+        });
+      }
+      return { ok: true, referrer_id: pengajak.id };
+    }
+    const sb = await inisialisasiSupabase();
+    const { data, error } = await sb.rpc('dnc_hubungkan_referal', {
+      p_peserta_id: pesertaId,
+      p_kode_referal: kode
+    });
+    if (error) {
+      console.warn('RPC dnc_hubungkan_referal belum tersedia/dilewati:', error.message);
+      return null;
+    }
+    return data;
+  },
+
+  async catatKomisiReferalOtomatis(pesertaId) {
+    if (!pesertaId) return null;
+    const cfg = dapatkanPengaturanReferal();
+    if (!cfg.aktif || cfg.komisiNominal <= 0) return null;
+    if (IS_PREVIEW) {
+      await inisialisasiSupabase();
+      const peserta = memoriPreview.pengguna.find(u => u.id === pesertaId);
+      if (!peserta || !peserta.direferensikan_oleh) return null;
+      const pengajak = memoriPreview.pengguna.find(u => u.id === peserta.direferensikan_oleh);
+      if (!pengajak) return null;
+      if (cfg.syaratTier === 'Premium' && dapatkanTierPengguna(pengajak) !== 'Premium') return null;
+      const sekarang = new Date().toISOString();
+      const ada = (memoriPreview.referal_komisi || []).find(k => k.peserta_id === pesertaId);
+      if (ada) {
+        if (ada.status_komisi === 'Menunggu Upgrade') {
+          ada.nominal_komisi = cfg.komisiNominal;
+          ada.status_komisi = 'Siap Klaim';
+          ada.dikonfirmasi_pada = sekarang;
+        }
+        return ada;
+      }
+      const baru = {
+        id: buatUUID(),
+        dibuat_pada: sekarang,
+        referrer_id: pengajak.id,
+        peserta_id: peserta.id,
+        kode_referal: pengajak.kode_referal || peserta.kode_referal_dipakai || '',
+        nominal_komisi: cfg.komisiNominal,
+        status_komisi: 'Siap Klaim',
+        klaim_id: null,
+        dikonfirmasi_pada: sekarang
+      };
+      memoriPreview.referal_komisi.unshift(baru);
+      return baru;
+    }
+    const sb = await inisialisasiSupabase();
+    const { data, error } = await sb.rpc('dnc_catat_komisi_referal', {
+      p_peserta_id: pesertaId,
+      p_nominal_komisi: cfg.komisiNominal
+    });
+    if (error) {
+      const msg = String(error.message || '').toLowerCase();
+      if (msg.includes('could not find the function') || String(error.code || '') === 'PGRST202') return null;
+      throw new Error(terjemahkanErrorPg(error));
+    }
+    return data;
+  },
+
+  async ambilRingkasanReferalPeserta(userId) {
+    const uid = userId || stateMemori.userAktif?.id;
+    if (!uid) return null;
+    if (IS_PREVIEW) {
+      await inisialisasiSupabase();
+      const u = memoriPreview.pengguna.find(x => x.id === uid) || stateMemori.userAktif;
+      if (u && !u.kode_referal) {
+        u.kode_referal = buatKodeReferalPeserta(u.nama_lengkap, u.id);
+      }
+      if (stateMemori.userAktif && stateMemori.userAktif.id === uid && u?.kode_referal) {
+        stateMemori.userAktif.kode_referal = u.kode_referal;
+      }
+      const komisi = (memoriPreview.referal_komisi || []).filter(k => k.referrer_id === uid).map(k => {
+        const teman = memoriPreview.pengguna.find(p => p.id === k.peserta_id);
+        return {
+          ...k,
+          nama_teman: teman?.nama_lengkap || 'Peserta',
+          tanggal_daftar: teman?.dibuat_pada || k.dibuat_pada,
+          tier_teman: dapatkanTierPengguna(teman)
+        };
+      });
+      const terundangLangsung = memoriPreview.pengguna
+        .filter(p => p.direferensikan_oleh === uid && !komisi.some(k => k.peserta_id === p.id))
+        .map(p => ({
+          id: p.id,
+          peserta_id: p.id,
+          nama_teman: p.nama_lengkap,
+          tanggal_daftar: p.dibuat_pada,
+          tier_teman: dapatkanTierPengguna(p),
+          nominal_komisi: 0,
+          status_komisi: dapatkanTierPengguna(p) === 'Premium' ? 'Siap Klaim' : 'Menunggu Upgrade'
+        }));
+      const daftarUndangan = [...komisi, ...terundangLangsung];
+      const klaim = (memoriPreview.referal_klaim || []).filter(k => k.referrer_id === uid);
+      const saldoSiapKlaim = komisi.filter(k => k.status_komisi === 'Siap Klaim').reduce((a, b) => a + (Number(b.nominal_komisi) || 0), 0);
+      const totalCair = klaim.filter(k => k.status_klaim === 'Disetujui').reduce((a, b) => a + (Number(b.nominal_klaim) || 0), 0);
+      const totalMenunggu = klaim.filter(k => k.status_klaim === 'Menunggu').reduce((a, b) => a + (Number(b.nominal_klaim) || 0), 0);
+      return {
+        kode_referal: u?.kode_referal || '',
+        total_terundang: daftarUndangan.length,
+        total_upgrade: daftarUndangan.filter(x => x.tier_teman === 'Premium' || x.status_komisi === 'Siap Klaim' || x.status_komisi === 'Sudah Diklaim').length,
+        saldo_siap_klaim: saldoSiapKlaim,
+        total_klaim_menunggu: totalMenunggu,
+        total_komisi_cair: totalCair,
+        daftar_undangan: daftarUndangan,
+        riwayat_klaim: klaim,
+        migrasi_siap: true
+      };
+    }
+    const sb = await inisialisasiSupabase();
+    const { data, error } = await sb.rpc('dnc_ambil_ringkasan_referal', { p_user_id: uid });
+    if (error) {
+      const kodeErr = String(error.code || '');
+      const msgErr = String(error.message || '').toLowerCase();
+      if (kodeErr === 'PGRST202' || kodeErr === '42883' || msgErr.includes('could not find the function')) {
+        return {
+          kode_referal: stateMemori.userAktif?.kode_referal || '',
+          total_terundang: 0,
+          total_upgrade: 0,
+          saldo_siap_klaim: 0,
+          total_klaim_menunggu: 0,
+          total_komisi_cair: 0,
+          daftar_undangan: [],
+          riwayat_klaim: [],
+          migrasi_siap: false
+        };
+      }
+      throw new Error(terjemahkanErrorPg(error));
+    }
+    const resObj = (data && typeof data === 'object' && !Array.isArray(data)) ? data : {};
+    if (stateMemori.userAktif && stateMemori.userAktif.id === uid && resObj.kode_referal) {
+      stateMemori.userAktif.kode_referal = resObj.kode_referal;
+    }
+    return {
+      kode_referal: resObj.kode_referal || stateMemori.userAktif?.kode_referal || '',
+      total_terundang: Number(resObj.total_terundang || 0),
+      total_upgrade: Number(resObj.total_upgrade || 0),
+      saldo_siap_klaim: Number(resObj.saldo_siap_klaim || 0),
+      total_klaim_menunggu: Number(resObj.total_klaim_menunggu || 0),
+      total_komisi_cair: Number(resObj.total_komisi_cair || 0),
+      daftar_undangan: Array.isArray(resObj.daftar_undangan) ? resObj.daftar_undangan : [],
+      riwayat_klaim: Array.isArray(resObj.riwayat_klaim) ? resObj.riwayat_klaim : [],
+      migrasi_siap: true
+    };
+  },
+
+  async ajukanKlaimReferal(userId, payload) {
+    const cfg = dapatkanPengaturanReferal();
+    const jendela = cekJendelaKlaimReferal();
+    if (!cfg.aktif) throw new Error('Program referal sedang dinonaktifkan oleh Admin.');
+    if (!jendela.dibuka) throw new Error(jendela.pesanJendela);
+    const metode = payload.metode_pencairan === 'E-Wallet' ? 'E-Wallet' : 'Bank';
+    const namaChannel = String(payload.nama_channel || '').trim();
+    const nomorRekening = String(payload.nomor_rekening || '').trim();
+    const namaPemilik = String(payload.nama_pemilik || '').trim();
+    if (!namaChannel || !nomorRekening || !namaPemilik) {
+      throw new Error('Nama Bank/E-Wallet, Nomor Rekening/HP, dan Nama Pemilik wajib diisi.');
+    }
+
+    if (IS_PREVIEW) {
+      await inisialisasiSupabase();
+      const siap = (memoriPreview.referal_komisi || []).filter(k => k.referrer_id === userId && k.status_komisi === 'Siap Klaim');
+      const total = siap.reduce((a, b) => a + (Number(b.nominal_komisi) || 0), 0);
+      if (total < cfg.minKlaim) {
+        throw new Error(`Saldo siap klaim (${formatRupiah(total)}) belum mencapai minimal pencairan (${formatRupiah(cfg.minKlaim)}).`);
+      }
+      const sudahPeriode = (memoriPreview.referal_klaim || []).some(k => k.referrer_id === userId && k.periode_bulan === jendela.periodeBulan && k.status_klaim !== 'Ditolak');
+      if (sudahPeriode) {
+        throw new Error(`Anda sudah mengajukan klaim untuk periode ${jendela.namaBulan}.`);
+      }
+      const klaimId = buatUUID();
+      const baru = {
+        id: klaimId,
+        dibuat_pada: new Date().toISOString(),
+        referrer_id: userId,
+        periode_bulan: jendela.periodeBulan,
+        nominal_klaim: total,
+        metode_pencairan: metode,
+        nama_channel: namaChannel,
+        nomor_rekening: nomorRekening,
+        nama_pemilik: namaPemilik,
+        status_klaim: 'Menunggu',
+        catatan_admin: '',
+        diproses_pada: null,
+        diproses_oleh: ''
+      };
+      memoriPreview.referal_klaim.unshift(baru);
+      siap.forEach(k => {
+        k.status_komisi = 'Diajukan';
+        k.klaim_id = klaimId;
+      });
+      return baru;
+    }
+
+    const sb = await inisialisasiSupabase();
+    const { data, error } = await sb.rpc('dnc_ajukan_klaim_referal', {
+      p_user_id: userId,
+      p_metode: metode,
+      p_nama_channel: namaChannel,
+      p_nomor_rekening: nomorRekening,
+      p_nama_pemilik: namaPemilik
+    });
+    if (error) {
+      const kodeErr = String(error.code || '');
+      const msgErr = String(error.message || '').toLowerCase();
+      if (kodeErr === 'PGRST202' || kodeErr === '42883' || msgErr.includes('could not find the function')) {
+        throw new Error('Migrasi SQL Program Referal belum dijalankan di Supabase SQL Editor.');
+      }
+      throw new Error(terjemahkanErrorPg(error));
+    }
+    return data;
+  },
+
+  async ambilDataReferalAdmin() {
+    if (IS_PREVIEW) {
+      await inisialisasiSupabase();
+      const petaUser = new Map(memoriPreview.pengguna.map(u => [u.id, u]));
+      const komisi = (memoriPreview.referal_komisi || []).map(k => ({
+        ...k,
+        nama_referrer: petaUser.get(k.referrer_id)?.nama_lengkap || 'Peserta',
+        email_referrer: petaUser.get(k.referrer_id)?.email || '',
+        nama_peserta: petaUser.get(k.peserta_id)?.nama_lengkap || 'Peserta'
+      }));
+      const klaim = (memoriPreview.referal_klaim || []).map(k => ({
+        ...k,
+        nama_referrer: petaUser.get(k.referrer_id)?.nama_lengkap || 'Peserta',
+        email_referrer: petaUser.get(k.referrer_id)?.email || '',
+        kode_referal: petaUser.get(k.referrer_id)?.kode_referal || '-'
+      }));
+      return { komisi, klaim, migrasi_siap: true };
+    }
+    const sb = await inisialisasiSupabase();
+    const [resKomisi, resKlaim] = await Promise.all([
+      sb.from('referal_komisi').select('*').order('dibuat_pada', { ascending: false }).limit(500),
+      sb.from('referal_klaim').select('*').order('dibuat_pada', { ascending: false }).limit(300)
+    ]);
+    const cekBelumAda = err => {
+      if (!err) return false;
+      const kd = String(err.code || '');
+      const mg = String(err.message || '').toLowerCase();
+      return kd === '42P01' || kd === 'PGRST205' || mg.includes('does not exist') || mg.includes('could not find the table');
+    };
+    if (cekBelumAda(resKomisi.error) || cekBelumAda(resKlaim.error)) {
+      return { komisi: [], klaim: [], migrasi_siap: false };
+    }
+    if (resKomisi.error) throw new Error(terjemahkanErrorPg(resKomisi.error));
+    if (resKlaim.error) throw new Error(terjemahkanErrorPg(resKlaim.error));
+    const petaUser = new Map((stateMemori.pengguna || []).map(u => [u.id, u]));
+    const komisi = (resKomisi.data || []).map(k => ({
+      ...k,
+      nama_referrer: petaUser.get(k.referrer_id)?.nama_lengkap || 'Peserta',
+      email_referrer: petaUser.get(k.referrer_id)?.email || '',
+      nama_peserta: petaUser.get(k.peserta_id)?.nama_lengkap || 'Peserta'
+    }));
+    const klaim = (resKlaim.data || []).map(k => ({
+      ...k,
+      nama_referrer: petaUser.get(k.referrer_id)?.nama_lengkap || 'Peserta',
+      email_referrer: petaUser.get(k.referrer_id)?.email || '',
+      kode_referal: petaUser.get(k.referrer_id)?.kode_referal || '-'
+    }));
+    return { komisi, klaim, migrasi_siap: true };
+  },
+
+  async prosesKlaimReferalAdmin(klaimId, statusBaru, catatanAdmin = '') {
+    const namaAdmin = stateMemori.userAktif?.nama_lengkap || stateMemori.userAktif?.email || 'Admin';
+    const waktu = new Date().toISOString();
+    if (IS_PREVIEW) {
+      await inisialisasiSupabase();
+      const target = (memoriPreview.referal_klaim || []).find(k => k.id === klaimId);
+      if (!target) throw new Error('Data pengajuan klaim tidak ditemukan.');
+      target.status_klaim = statusBaru;
+      target.catatan_admin = catatanAdmin;
+      target.diproses_pada = waktu;
+      target.diproses_oleh = namaAdmin;
+      (memoriPreview.referal_komisi || []).forEach(km => {
+        if (km.klaim_id === klaimId) {
+          if (statusBaru === 'Disetujui') {
+            km.status_komisi = 'Sudah Diklaim';
+          } else if (statusBaru === 'Ditolak') {
+            km.status_komisi = 'Siap Klaim';
+            km.klaim_id = null;
+          }
+        }
+      });
+      return target;
+    }
+    const sb = await inisialisasiSupabase();
+    const { data, error } = await sb.rpc('dnc_proses_klaim_referal', {
+      p_klaim_id: klaimId,
+      p_status_baru: statusBaru,
+      p_catatan_admin: catatanAdmin,
+      p_admin_nama: namaAdmin
+    });
+    if (error) {
+      const kd = String(error.code || '');
+      const mg = String(error.message || '').toLowerCase();
+      if (kd === 'PGRST202' || kd === '42883' || mg.includes('could not find the function')) {
+        // Fallback langsung melalui tabel (Admin memiliki policy penuh)
+        const { error: e1 } = await sb.from('referal_klaim').update({
+          status_klaim: statusBaru,
+          catatan_admin: catatanAdmin,
+          diproses_pada: waktu,
+          diproses_oleh: namaAdmin
+        }).eq('id', klaimId);
+        if (e1) throw new Error(terjemahkanErrorPg(e1));
+        if (statusBaru === 'Disetujui') {
+          await sb.from('referal_komisi').update({ status_komisi: 'Sudah Diklaim' }).eq('klaim_id', klaimId);
+        } else if (statusBaru === 'Ditolak') {
+          await sb.from('referal_komisi').update({ status_komisi: 'Siap Klaim', klaim_id: null }).eq('klaim_id', klaimId);
+        }
+        return { id: klaimId, status_klaim: statusBaru };
+      }
+      throw new Error(terjemahkanErrorPg(error));
+    }
+    return data;
   }
 };
 // ===== AKHIR BLOK: DNC_DATA_LAYER =====
@@ -3482,6 +4057,7 @@ async function prosesDaftarPeserta(e) {
   const selProv = document.getElementById('daftar-provinsi');
   const kodeProv = (selProv?.value || '').trim().slice(0, 2);
   const asalProv = cariPresetProvinsi(kodeProv)?.pn || selProv?.options[selProv.selectedIndex]?.textContent || '';
+  const kodeReferalInput = normalisasiKodeReferal(document.getElementById('daftar-kode-referal')?.value || stateMemori.refKodeUrl || '');
   const btn = document.getElementById('btn-submit-daftar');
 
   if (!nama || !email || sandi.length < 6) {
@@ -3523,10 +4099,18 @@ async function prosesDaftarPeserta(e) {
         tier_akses: 'Gratis',
         status_pembayaran: 'Gratis',
         kode_ref_daftar: buatKodeRefDaftar(),
+        kode_referal: buatKodeReferalPeserta(nama, email),
+        direferensikan_oleh: null,
+        kode_referal_dipakai: '',
         catatan_pembayaran: '',
         dikonfirmasi_pada: null
       };
       memoriPreview.pengguna.unshift(baru);
+      if (kodeReferalInput) {
+        await DB.hubungkanReferalPendaftaran(baru.id, kodeReferalInput);
+      }
+      try { sessionStorage.removeItem('dnc_ref_kode_url'); } catch (_) {}
+      stateMemori.refKodeUrl = '';
       document.getElementById('form-daftar').reset();
       stateMemori.bukaUpgradeSetelahDaftar = false;
       tampilkanToast('Pendaftaran Gratis berhasil dan akun langsung aktif!', 'sukses');
@@ -3546,20 +4130,39 @@ async function prosesDaftarPeserta(e) {
       p_instansi_tujuan: instansi,
       p_jenis_formasi: formasi,
       p_kode_provinsi: kodeProv,
-      p_asal_provinsi: asalProv
+      p_asal_provinsi: asalProv,
+      p_kode_referal: kodeReferalInput
     });
+    let pakaiFallbackRpcLama = false;
     if (resDaftar.error) {
       const kodeErr = String(resDaftar.error.code || '');
       const msgErr = String(resDaftar.error.message || '').toLowerCase();
       if (kodeErr === 'PGRST202' || kodeErr === '42883' || msgErr.includes('could not find the function')) {
+        pakaiFallbackRpcLama = true;
         resDaftar = await sb.rpc('dnc_daftar_peserta', {
           p_nama_lengkap: nama,
           p_email: email,
           p_password_hash: sandiHash,
           p_nomor_hp: hp,
           p_instansi_tujuan: instansi,
-          p_jenis_formasi: formasi
+          p_jenis_formasi: formasi,
+          p_kode_provinsi: kodeProv,
+          p_asal_provinsi: asalProv
         });
+        if (resDaftar.error) {
+          const ke2 = String(resDaftar.error.code || '');
+          const me2 = String(resDaftar.error.message || '').toLowerCase();
+          if (ke2 === 'PGRST202' || ke2 === '42883' || me2.includes('could not find the function')) {
+            resDaftar = await sb.rpc('dnc_daftar_peserta', {
+              p_nama_lengkap: nama,
+              p_email: email,
+              p_password_hash: sandiHash,
+              p_nomor_hp: hp,
+              p_instansi_tujuan: instansi,
+              p_jenis_formasi: formasi
+            });
+          }
+        }
       }
     }
     if (resDaftar.error) throw new Error(terjemahkanErrorPg(resDaftar.error));
@@ -3570,7 +4173,14 @@ async function prosesDaftarPeserta(e) {
         user.asal_provinsi = asalProv;
       }
       user.tier_akses = dapatkanTierPengguna(user);
+      if (kodeReferalInput && (pakaiFallbackRpcLama || !user.direferensikan_oleh)) {
+        try {
+          await DB.hubungkanReferalPendaftaran(user.id, kodeReferalInput);
+        } catch (_) {}
+      }
     }
+    try { sessionStorage.removeItem('dnc_ref_kode_url'); } catch (_) {}
+    stateMemori.refKodeUrl = '';
     document.getElementById('form-daftar').reset();
     stateMemori.bukaUpgradeSetelahDaftar = false;
     if (user && !user.status_aktif) {
@@ -3947,7 +4557,7 @@ async function bukaModalUpgradePremium(alasan = '') {
         <div class="dnc-modal-upgrade-ringkas">
           <div>
             <div style="font-size:12px;color:var(--text-muted);font-weight:600;">Paket Akses Penuh SKD CPNS</div>
-            <div class="dnc-modal-upgrade-harga">${nominal > 0 ? esc(formatRupiah(nominal)) : 'Hubungi Admin'}</div>
+            <div class="dnc-modal-upgrade-harga">${renderHtmlHargaUpgrade({ teksKosong: 'Hubungi Admin' })}</div>
           </div>
           <span class="dnc-tier-badge dnc-tier-premium">Premium</span>
         </div>
@@ -4096,7 +4706,109 @@ async function muatMenuM1(paksa = false) {
   stateMemori.sudahDimuat.m1 = true;
 }
 
+function aturVisibilitasElemenDashboardM1(tampilkanAnalitik) {
+  const elKpi = document.getElementById('dnc-m1-kpi');
+  const elGrafik = document.getElementById('dnc-m1-grafik-grid');
+  const elTabel = document.getElementById('dnc-m1-tabel-kartu');
+  if (elKpi) elKpi.classList.toggle('dnc-disembunyikan', !tampilkanAnalitik);
+  if (elGrafik) elGrafik.classList.toggle('dnc-disembunyikan', !tampilkanAnalitik);
+  if (elTabel) elTabel.classList.toggle('dnc-disembunyikan', !tampilkanAnalitik);
+  if (!tampilkanAnalitik) {
+    try {
+      if (stateMemori.charts.c1) { stateMemori.charts.c1.destroy(); stateMemori.charts.c1 = null; }
+      if (stateMemori.charts.c2) { stateMemori.charts.c2.destroy(); stateMemori.charts.c2 = null; }
+    } catch (_) {}
+  }
+}
+
+async function renderKartuReferalM1Peserta() {
+  const slot = document.getElementById('dnc-m1-referal-slot');
+  const user = stateMemori.userAktif;
+  if (!slot || !user || user.role !== 'peserta') return;
+  const cfg = dapatkanPengaturanReferal();
+  if (!cfg.aktif) {
+    slot.classList.add('dnc-disembunyikan');
+    slot.innerHTML = '';
+    return;
+  }
+  let dataRef = stateMemori.referalSaya;
+  try {
+    dataRef = await DB.ambilRingkasanReferalPeserta(user.id);
+    stateMemori.referalSaya = dataRef;
+  } catch (_) {}
+  const kode = dataRef?.kode_referal || user.kode_referal || '';
+  const tautan = buatTautanReferal(kode);
+  const jendela = cekJendelaKlaimReferal();
+  const saldo = Number(dataRef?.saldo_siap_klaim || 0);
+  const totalUndang = Number(dataRef?.total_terundang || 0);
+  const totalUpgrade = Number(dataRef?.total_upgrade || 0);
+
+  slot.classList.remove('dnc-disembunyikan');
+  slot.innerHTML = `
+    <div class="dnc-kartu" style="margin-bottom:18px;">
+      <div class="dnc-kartu-kepala">
+        <div>
+          <h2 class="dnc-kartu-judul">Program Referal &amp; Komisi Peserta</h2>
+          <p class="dnc-kartu-sub">Ajak teman daftar dan upgrade ke Premium untuk mendapatkan komisi <strong>${esc(formatRupiah(cfg.komisiNominal))}</strong> per upgrade. Klaim komisi dibuka tiap tanggal <strong>${cfg.tglMulai}–${cfg.tglSelesai}</strong> awal bulan.</p>
+        </div>
+        <button type="button" id="btn-m1-ref-ke-profil" class="dnc-btn dnc-btn-primer dnc-btn-kecil">Kelola &amp; Klaim di Profil</button>
+      </div>
+      <div class="dnc-ref-box">
+        <div class="dnc-ref-kode-row">
+          <div>
+            <div style="font-size:12px;color:var(--text-muted);font-weight:600;margin-bottom:4px;">Kode Referal Anda</div>
+            <span class="dnc-ref-kode-pill" id="m1-ref-kode-pill">${esc(kode || 'Menunggu Migrasi SQL')}</span>
+          </div>
+          <div class="dnc-ref-aksi-bar">
+            <button type="button" id="btn-m1-salin-kode-ref" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" ${kode ? '' : 'disabled'}>
+              <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-copy"></use></svg>
+              <span>Salin Kode</span>
+            </button>
+            <button type="button" id="btn-m1-salin-link-ref" class="dnc-btn dnc-btn-aksen dnc-btn-kecil" ${kode ? '' : 'disabled'}>
+              <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-share"></use></svg>
+              <span>Salin Tautan Undangan</span>
+            </button>
+          </div>
+        </div>
+        ${kode ? `<div class="dnc-ref-link-preview">${esc(tautan)}</div>` : ''}
+      </div>
+      <div class="dnc-ref-kpi-grid" style="margin-bottom:0;">
+        <div class="dnc-ref-kpi-kartu">
+          <div class="dnc-ref-kpi-label">Teman Terundang</div>
+          <div class="dnc-ref-kpi-nilai">${totalUndang}</div>
+          <div class="dnc-ref-kpi-sub">Daftar dengan kode Anda</div>
+        </div>
+        <div class="dnc-ref-kpi-kartu">
+          <div class="dnc-ref-kpi-label">Upgrade Premium</div>
+          <div class="dnc-ref-kpi-nilai is-primer">${totalUpgrade}</div>
+          <div class="dnc-ref-kpi-sub">Komisi ${esc(formatRupiah(cfg.komisiNominal))}/orang</div>
+        </div>
+        <div class="dnc-ref-kpi-kartu">
+          <div class="dnc-ref-kpi-label">Saldo Siap Klaim</div>
+          <div class="dnc-ref-kpi-nilai is-aksen">${esc(formatRupiah(saldo))}</div>
+          <div class="dnc-ref-kpi-sub">Min. klaim ${esc(formatRupiah(cfg.minKlaim))}</div>
+        </div>
+        <div class="dnc-ref-kpi-kartu">
+          <div class="dnc-ref-kpi-label">Jendela Klaim</div>
+          <div class="dnc-ref-kpi-nilai" style="font-size:15px;">${jendela.dibuka ? 'Dibuka Sekarang' : `Tgl ${cfg.tglMulai}–${cfg.tglSelesai}`}</div>
+          <div class="dnc-ref-kpi-sub">${jendela.dibuka ? `Periode ${esc(jendela.namaBulan)}` : 'Setiap awal bulan (WIB)'}</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('btn-m1-ref-ke-profil')?.addEventListener('click', () => bukaMenu('dnc-m8'));
+  document.getElementById('btn-m1-salin-kode-ref')?.addEventListener('click', () => salinTeksKeClipboard(kode, `Kode referal ${kode} berhasil disalin!`));
+  document.getElementById('btn-m1-salin-link-ref')?.addEventListener('click', () => salinTeksKeClipboard(tautan, 'Tautan undangan referal berhasil disalin!'));
+}
+
 async function renderDashboardPengelola() {
+  aturVisibilitasElemenDashboardM1(true);
+  const slotRef = document.getElementById('dnc-m1-referal-slot');
+  if (slotRef) {
+    slotRef.classList.add('dnc-disembunyikan');
+    slotRef.innerHTML = '';
+  }
   const pengguna = stateMemori.pengguna;
   const soalAktif = stateMemori.bankSoal.filter(s => s.status_aktif);
   const paket = stateMemori.paketTryout;
@@ -4314,7 +5026,10 @@ async function renderDashboardPeserta(semuaRank) {
               <span class="dnc-tier-badge dnc-tier-gratis">Paket Gratis</span>
               <span class="dnc-banner-upgrade-judul">Buka Akses Penuh Tryout, Pembahasan, Peringkat &amp; Fasilitas Premium</span>
             </div>
-            <div class="dnc-banner-upgrade-sub">Upgrade ke Premium${nominalPrem > 0 ? ` hanya ${esc(formatRupiah(nominalPrem))}` : ' via QRIS'} tanpa daftar ulang untuk membuka semua paket soal, pembahasan, sertifikat, Ebook Premium, dan Tryout Premium.</div>
+            <div class="dnc-banner-upgrade-sub">
+              ${nominalPrem > 0 ? `<div style="margin-bottom:6px;">${renderHtmlHargaUpgrade({ akhiran: '(Sekali Bayar)' })}</div>` : ''}
+              Upgrade ke Premium tanpa daftar ulang untuk membuka semua paket soal, pembahasan, sertifikat, Ebook Premium, dan Tryout Premium.
+            </div>
           </div>
           <div class="dnc-banner-upgrade-aksi">
             <button type="button" id="btn-m1-buka-upgrade" class="dnc-btn dnc-btn-upgrade">Upgrade ke Premium</button>
@@ -4438,109 +5153,10 @@ async function renderDashboardPeserta(semuaRank) {
     </div>
   `;
 
-  document.getElementById('dnc-m1-kpi').innerHTML = `
-    <div class="dnc-kpi-kartu aksen-primer">
-      <div class="dnc-kpi-label">Tryout Diikuti</div>
-      <div class="dnc-kpi-nilai">${sesiSelesai.length}</div>
-      <div class="dnc-kpi-ket">Sesi selesai dinilai</div>
-    </div>
-    <div class="dnc-kpi-kartu aksen-sukses">
-      <div class="dnc-kpi-label">Skor SKD Tertinggi</div>
-      <div class="dnc-kpi-nilai">${skorTertinggi}</div>
-      <div class="dnc-kpi-ket">Maksimal SKD Full 550</div>
-    </div>
-    <div class="dnc-kpi-kartu">
-      <div class="dnc-kpi-label">Status PG Terakhir</div>
-      <div class="dnc-kpi-nilai" style="font-size:17px;">${esc(terakhir?.status_passing_grade || 'Belum Ada')}</div>
-      <div class="dnc-kpi-ket">${terakhir ? `TWK ${terakhir.skor_twk} / TIU ${terakhir.skor_tiu} / TKP ${terakhir.skor_tkp}` : 'Ikuti simulasi pertama'}</div>
-    </div>
-    <div class="dnc-kpi-kartu aksen-peringatan">
-      <div class="dnc-kpi-label">Peringkat Terbaik</div>
-      <div class="dnc-kpi-nilai" style="${isPremium ? '' : 'font-size:18px;'}">${esc(rankTerbaik)}</div>
-      <div class="dnc-kpi-ket">${isPremium ? `Total ${gamif.xp} XP terkumpul` : 'Upgrade untuk lihat peringkat'}</div>
-    </div>
-  `;
-
-  document.getElementById('dnc-m1-peringatan-slot').innerHTML = '';
-  document.getElementById('dnc-m1-tabel-judul').textContent = 'Paket Tryout Aktif Siap Dikerjakan';
-  document.getElementById('dnc-m1-tabel-sub').textContent = 'Paket Gratis langsung dapat dikerjakan; paket Premium terbuka setelah upgrade';
-  document.getElementById('dnc-m1-thead').innerHTML = `
-    <tr><th>Paket Tryout</th><th>Jenis &amp; Akses</th><th>Durasi</th><th>Jadwal Penutupan</th><th>Aksi</th></tr>
-  `;
-  const paketAktif = stateMemori.paketTryout.filter(p => p.status_paket === 'Aktif');
-  const tbody = document.getElementById('dnc-m1-tbody');
-  if (!paketAktif.length) {
-    tbody.innerHTML = `<tr><td colspan="5" class="dnc-tabel-kosong">Belum ada paket tryout aktif saat ini.</td></tr>`;
-  } else {
-    tbody.innerHTML = paketAktif.map(p => {
-      const akses = dapatkanAksesPaket(p);
-      const terkunci = akses === 'Premium' && !isPremium;
-      return `
-        <tr>
-          <td data-label="Paket Tryout"><strong>${esc(p.nama_paket)}</strong></td>
-          <td data-label="Jenis &amp; Akses">
-            <div class="dnc-paket-meta-baris">
-              <span class="dnc-badge dnc-badge-primer">${esc(p.jenis_paket)}</span>
-              <span class="dnc-tier-badge ${kelasBadgeTier(akses)}">${esc(akses)}</span>
-            </div>
-          </td>
-          <td data-label="Durasi">${esc(p.durasi_menit)} menit</td>
-          <td data-label="Jadwal Penutupan">${esc(formatTanggalWaktu(p.jadwal_selesai))}</td>
-          <td data-label="Aksi">
-            ${terkunci
-              ? `<button type="button" class="dnc-btn dnc-btn-upgrade dnc-btn-kecil" data-m1-upgrade-paket="${esc(p.nama_paket)}">Upgrade</button>`
-              : `<button type="button" class="dnc-btn dnc-btn-primer dnc-btn-kecil" data-ke-cat="${esc(p.id)}">Ke Ruang CAT</button>`
-            }
-          </td>
-        </tr>
-      `;
-    }).join('');
-    tbody.querySelectorAll('[data-ke-cat]').forEach(btn => {
-      btn.addEventListener('click', () => bukaMenu('dnc-m4'));
-    });
-    tbody.querySelectorAll('[data-m1-upgrade-paket]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        bukaModalUpgradePremium(`Paket "${btn.dataset.m1UpgradePaket}" khusus peserta Premium. Upgrade akun Anda via QRIS untuk membukanya.`);
-      });
-    });
-  }
-
-  document.getElementById('dnc-m1-grafik1-judul').textContent = 'Tren Perkembangan Skor SKD';
-  document.getElementById('dnc-m1-grafik1-sub').textContent = 'Riwayat total skor dari seluruh tryout Anda';
-  document.getElementById('dnc-m1-grafik2-judul').textContent = 'Rincian Subtes Tryout Terakhir';
-  document.getElementById('dnc-m1-grafik2-sub').textContent = 'Perbandingan skor TWK, TIU, dan TKP terbaru';
-
-  const urutKronologis = [...sesiSelesai].reverse();
-  await gambarGrafikM1(
-    {
-      type: 'line',
-      data: {
-        labels: urutKronologis.length ? urutKronologis.map((_, i) => `Tryout #${i + 1}`) : ['Belum ada'],
-        datasets: [{
-          label: 'Total Skor',
-          data: urutKronologis.length ? urutKronologis.map(s => s.total_skor) : [0],
-          borderColor: '#4F46E5',
-          backgroundColor: 'rgba(79, 70, 229, 0.12)',
-          fill: true,
-          tension: 0.3
-        }]
-      },
-      options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
-    },
-    {
-      type: 'bar',
-      data: {
-        labels: ['TWK', 'TIU', 'TKP'],
-        datasets: [{
-          label: 'Skor Terakhir',
-          data: terakhir ? [terakhir.skor_twk, terakhir.skor_tiu, terakhir.skor_tkp] : [0, 0, 0],
-          backgroundColor: ['#4F46E5', '#6366F1', '#10B981'],
-          borderRadius: 6
-        }]
-      },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
-    }
-  );
+  // Tampilan Dashboard Peserta difokuskan pada Status Tier, Fasilitas Belajar, Program Referal, dan Level XP.
+  // KPI, 2 Grafik, dan Tabel Dashboard disembunyikan khusus untuk role Peserta agar bersih & ringan.
+  aturVisibilitasElemenDashboardM1(false);
+  await renderKartuReferalM1Peserta();
 }
 
 async function renderDashboardPublik() {
@@ -4557,10 +5173,41 @@ async function renderDashboardPublik() {
     subJudulEl.textContent = 'Jelajahi paket simulasi SKD CPNS dan fasilitas belajar. Masuk atau daftar akun gratis untuk mulai mengerjakan tryout.';
   }
 
+  const slotRef = document.getElementById('dnc-m1-referal-slot');
+  if (slotRef) {
+    slotRef.classList.add('dnc-disembunyikan');
+    slotRef.innerHTML = '';
+  }
+
   const slotUpgrade = document.getElementById('dnc-m1-upgrade-slot');
   if (slotUpgrade) {
-    slotUpgrade.classList.add('dnc-disembunyikan');
-    slotUpgrade.innerHTML = '';
+    const infoHarga = dapatkanInfoHargaUpgrade();
+    if (infoHarga.nominal > 0) {
+      slotUpgrade.classList.remove('dnc-disembunyikan');
+      slotUpgrade.innerHTML = `
+        <div class="dnc-banner-upgrade">
+          <div class="dnc-banner-upgrade-konten">
+            <div class="dnc-banner-upgrade-baris">
+              <span class="dnc-tier-badge dnc-tier-premium">Akses Premium</span>
+              <span class="dnc-banner-upgrade-judul">Buka Seluruh Paket Tryout, Pembahasan, Peringkat &amp; Sertifikat SKD</span>
+            </div>
+            <div class="dnc-banner-upgrade-sub">
+              <div style="margin-bottom:6px;">${renderHtmlHargaUpgrade({ akhiran: '(Sekali Bayar)' })}</div>
+              Daftar akun gratis terlebih dahulu, lalu aktifkan akses penuh kapan saja via QRIS.
+            </div>
+          </div>
+          <div class="dnc-banner-upgrade-aksi">
+            <button type="button" id="btn-m1-publik-daftar-upgrade" class="dnc-btn dnc-btn-upgrade">Daftar &amp; Upgrade Premium</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('btn-m1-publik-daftar-upgrade')?.addEventListener('click', () => {
+        bukaAuthOverlay('daftar', { bukaUpgradeSetelahDaftar: true });
+      });
+    } else {
+      slotUpgrade.classList.add('dnc-disembunyikan');
+      slotUpgrade.innerHTML = '';
+    }
   }
 
   const slotGamif = document.getElementById('dnc-m1-gamifikasi');
@@ -4633,102 +5280,8 @@ async function renderDashboardPublik() {
     });
   }
 
-  document.getElementById('dnc-m1-kpi').innerHTML = `
-    <div class="dnc-kpi-kartu aksen-primer">
-      <div class="dnc-kpi-label">Paket Tryout Aktif</div>
-      <div class="dnc-kpi-nilai">${paketAktif.length}</div>
-      <div class="dnc-kpi-ket">Tersedia untuk dilihat</div>
-    </div>
-    <div class="dnc-kpi-kartu aksen-sukses">
-      <div class="dnc-kpi-label">Paket Gratis</div>
-      <div class="dnc-kpi-nilai">${jmlGratis}</div>
-      <div class="dnc-kpi-ket">Langsung akses setelah daftar</div>
-    </div>
-    <div class="dnc-kpi-kartu aksen-peringatan">
-      <div class="dnc-kpi-label">Paket Premium</div>
-      <div class="dnc-kpi-nilai">${jmlPremium}</div>
-      <div class="dnc-kpi-ket">Pembahasan &amp; peringkat penuh</div>
-    </div>
-    <div class="dnc-kpi-kartu">
-      <div class="dnc-kpi-label">Ambang Batas SKD</div>
-      <div class="dnc-kpi-nilai" style="font-size:19px;">${pgTwk}/${pgTiu}/${pgTkp}</div>
-      <div class="dnc-kpi-ket">Formasi Umum (TWK/TIU/TKP)</div>
-    </div>
-  `;
-
-  document.getElementById('dnc-m1-peringatan-slot').innerHTML = '';
-  document.getElementById('dnc-m1-tabel-judul').textContent = 'Paket Tryout Aktif';
-  document.getElementById('dnc-m1-tabel-sub').textContent = 'Masuk atau daftar akun gratis untuk mulai mengerjakan simulasi SKD';
-  document.getElementById('dnc-m1-thead').innerHTML = `
-    <tr><th>Paket Tryout</th><th>Jenis &amp; Akses</th><th>Durasi</th><th>Jadwal Penutupan</th><th>Aksi</th></tr>
-  `;
-  const tbody = document.getElementById('dnc-m1-tbody');
-  if (!paketAktif.length) {
-    tbody.innerHTML = `<tr><td colspan="5" class="dnc-tabel-kosong">Belum ada paket tryout aktif yang tampil publik saat ini.</td></tr>`;
-  } else {
-    tbody.innerHTML = paketAktif.map(p => {
-      const akses = dapatkanAksesPaket(p);
-      const isPrem = akses === 'Premium';
-      return `
-        <tr>
-          <td data-label="Paket Tryout"><strong>${esc(p.nama_paket)}</strong></td>
-          <td data-label="Jenis &amp; Akses">
-            <div class="dnc-paket-meta-baris">
-              <span class="dnc-badge dnc-badge-primer">${esc(p.jenis_paket)}</span>
-              <span class="dnc-tier-badge ${kelasBadgeTier(akses)}">${esc(akses)}</span>
-            </div>
-          </td>
-          <td data-label="Durasi">${esc(p.durasi_menit)} menit</td>
-          <td data-label="Jadwal Penutupan">${esc(formatTanggalWaktu(p.jadwal_selesai))}</td>
-          <td data-label="Aksi">
-            ${isPrem
-              ? `<button type="button" class="dnc-btn dnc-btn-upgrade dnc-btn-kecil" data-m1-guest-upgrade="1">Upgrade Premium</button>`
-              : `<button type="button" class="dnc-btn dnc-btn-primer dnc-btn-kecil" data-m1-guest-masuk="1">Masuk untuk Mulai</button>`
-            }
-          </td>
-        </tr>
-      `;
-    }).join('');
-    tbody.querySelectorAll('[data-m1-guest-masuk]').forEach(btn => {
-      btn.addEventListener('click', () => bukaAuthOverlay('masuk'));
-    });
-    tbody.querySelectorAll('[data-m1-guest-upgrade]').forEach(btn => {
-      btn.addEventListener('click', () => bukaAuthOverlay('daftar', { bukaUpgradeSetelahDaftar: true }));
-    });
-  }
-
-  document.getElementById('dnc-m1-grafik1-judul').textContent = 'Distribusi Paket Tryout Aktif';
-  document.getElementById('dnc-m1-grafik1-sub').textContent = 'Perbandingan jumlah paket Gratis dan Premium';
-  document.getElementById('dnc-m1-grafik2-judul').textContent = 'Standar Ambang Batas SKD (Umum)';
-  document.getElementById('dnc-m1-grafik2-sub').textContent = 'Nilai minimal lulus passing grade TWK, TIU, dan TKP';
-
-  await gambarGrafikM1(
-    {
-      type: 'doughnut',
-      data: {
-        labels: ['Gratis', 'Premium'],
-        datasets: [{
-          data: [jmlGratis, jmlPremium],
-          backgroundColor: ['#10B981', '#F59E0B'],
-          borderWidth: 0
-        }]
-      },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
-    },
-    {
-      type: 'bar',
-      data: {
-        labels: ['TWK', 'TIU', 'TKP'],
-        datasets: [{
-          label: 'Passing Grade',
-          data: [pgTwk, pgTiu, pgTkp],
-          backgroundColor: ['#4F46E5', '#6366F1', '#10B981'],
-          borderRadius: 6
-        }]
-      },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
-    }
-  );
+  // Tampilan Dashboard Publik difokuskan pada Fasilitas Belajar & Banner Promo tanpa KPI, Grafik, maupun Tabel.
+  aturVisibilitasElemenDashboardM1(false);
 }
 
 async function gambarGrafikM1(konfig1, konfig2) {
@@ -7438,11 +7991,32 @@ async function muatMenuM7(paksa = false) {
   renderTabelPenggunaM7();
   isiFormPengaturanM7();
   renderTabelRiwayatBMKG();
+  isiFormPengaturanReferalM7();
+  const panelRef = document.getElementById('m7-panel-referal');
+  if (panelRef && !panelRef.classList.contains('dnc-disembunyikan')) {
+    await muatPanelReferalM7(paksa);
+  }
+}
+
+function perbaruiPratinjauPromoQrisM7() {
+  const box = document.getElementById('m7-qris-promo-preview');
+  if (!box) return;
+  const nominal = Math.max(0, Math.round(Number(document.getElementById('m7-qris-nominal')?.value) || 0));
+  const hargaAsli = Math.max(0, Math.round(Number(document.getElementById('m7-qris-harga-asli')?.value) || 0));
+  const labelPromo = String(document.getElementById('m7-qris-label-promo')?.value || '').trim();
+  const htmlHarga = renderHtmlHargaUpgrade({
+    sumber: { qris_nominal: nominal, qris_harga_asli: hargaAsli, qris_label_promo: labelPromo },
+    akhiran: '(Sekali Bayar)',
+    teksKosong: 'Upgrade via QRIS (Nominal belum diatur)'
+  });
+  box.innerHTML = `<div style="font-size:11.5px;color:var(--text-muted);font-weight:600;margin-bottom:4px;">Pratinjau Tampilan Harga Upgrade:</div>${htmlHarga}`;
 }
 
 function renderKartuQrisM7(sinkronInput = true) {
   const prevEl = document.getElementById('m7-qris-preview');
   const nomEl = document.getElementById('m7-qris-nominal');
+  const asliEl = document.getElementById('m7-qris-harga-asli');
+  const labelEl = document.getElementById('m7-qris-label-promo');
   const waEl = document.getElementById('m7-qris-wa-admin');
   const instEl = document.getElementById('m7-qris-instruksi');
   const btnHapus = document.getElementById('btn-m7-hapus-qris');
@@ -7460,10 +8034,13 @@ function renderKartuQrisM7(sinkronInput = true) {
   }
   if (sinkronInput) {
     if (nomEl) nomEl.value = s.qris_nominal || '0';
+    if (asliEl) asliEl.value = s.qris_harga_asli || '0';
+    if (labelEl) labelEl.value = s.qris_label_promo || '';
     if (waEl) waEl.value = s.qris_wa_admin || '';
     if (instEl) instEl.value = s.qris_instruksi || '';
   }
   if (btnHapus) btnHapus.disabled = !((s.qris_gambar_data || '').trim()) && !stateMemori.qrisDraftDataUrl;
+  perbaruiPratinjauPromoQrisM7();
 }
 
 function renderTabelPenggunaM7() {
@@ -7904,6 +8481,250 @@ function isiFormPengaturanM7(muatDropdownWilayah = true) {
     sinkronkanDropdownWilayahM7DariAdm4(adm4Aktif);
   }
 }
+
+function kelasBadgeKlaimRef(status) {
+  if (status === 'Disetujui') return 'dnc-badge-sukses';
+  if (status === 'Ditolak') return 'dnc-badge-bahaya';
+  return 'dnc-badge-peringatan';
+}
+
+function kelasBadgeKomisiRef(status) {
+  if (status === 'Siap Klaim') return 'dnc-badge-sukses';
+  if (status === 'Sudah Diklaim') return 'dnc-badge-primer';
+  if (status === 'Diajukan') return 'dnc-badge-peringatan';
+  return 'dnc-badge-netral';
+}
+
+function isiFormPengaturanReferalM7() {
+  const cfg = dapatkanPengaturanReferal();
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
+  setVal('m7-ref-aktif', cfg.aktif ? 'true' : 'false');
+  setVal('m7-ref-komisi', cfg.komisiNominal);
+  setVal('m7-ref-min-klaim', cfg.minKlaim);
+  setVal('m7-ref-tgl-mulai', cfg.tglMulai);
+  setVal('m7-ref-tgl-selesai', cfg.tglSelesai);
+  setVal('m7-ref-syarat-tier', cfg.syaratTier);
+  setVal('m7-ref-catatan', cfg.catatan);
+}
+
+async function muatPanelReferalM7(paksa = false) {
+  isiFormPengaturanReferalM7();
+  if (!stateMemori.pengguna.length) {
+    try { stateMemori.pengguna = await DB.daftarPengguna(); } catch (_) {}
+  }
+  const sudahAda = Array.isArray(stateMemori.referalAdmin?.klaim) && stateMemori.referalAdmin?.dimuat;
+  if (!sudahAda || paksa) {
+    try {
+      const data = await DB.ambilDataReferalAdmin();
+      stateMemori.referalAdmin = {
+        komisi: data.komisi || [],
+        klaim: data.klaim || [],
+        migrasi_siap: data.migrasi_siap !== false,
+        dimuat: true
+      };
+    } catch (err) {
+      tampilkanToast(err.message || 'Gagal memuat data referal & klaim komisi.', 'error');
+      stateMemori.referalAdmin = { komisi: [], klaim: [], migrasi_siap: true, dimuat: true };
+    }
+  }
+  renderKpiDanTabelReferalM7();
+}
+
+function renderKpiDanTabelReferalM7() {
+  const data = stateMemori.referalAdmin || { komisi: [], klaim: [], migrasi_siap: true };
+  const komisi = Array.isArray(data.komisi) ? data.komisi : [];
+  const klaim = Array.isArray(data.klaim) ? data.klaim : [];
+  const kpiEl = document.getElementById('m7-ref-kpi');
+  const tbodyKlaim = document.getElementById('m7-tbody-ref-klaim');
+  const tbodyPerforma = document.getElementById('m7-tbody-ref-performa');
+
+  const klaimMenunggu = klaim.filter(k => k.status_klaim === 'Menunggu');
+  const nomMenunggu = klaimMenunggu.reduce((a, b) => a + (Number(b.nominal_klaim) || 0), 0);
+  const totalCair = klaim.filter(k => k.status_klaim === 'Disetujui').reduce((a, b) => a + (Number(b.nominal_klaim) || 0), 0);
+  const saldoBelumKlaim = komisi.filter(k => k.status_komisi === 'Siap Klaim').reduce((a, b) => a + (Number(b.nominal_komisi) || 0), 0);
+  const jendela = cekJendelaKlaimReferal();
+
+  if (kpiEl) {
+    const peringatanMigrasi = data.migrasi_siap === false
+      ? `<div style="grid-column:1 / -1;padding:12px 14px;border-radius:var(--radius-sm);background:var(--warning-soft);border:1px solid #FCD34D;color:#92400E;font-size:13px;"><strong>Migrasi SQL Belum Dijalankan:</strong> Jalankan file <code>migrasi-supabase.sql</code> di Supabase SQL Editor untuk mengaktifkan tabel komisi &amp; klaim referal.</div>`
+      : '';
+    kpiEl.innerHTML = `${peringatanMigrasi}
+      <div class="dnc-ref-kpi-kartu">
+        <div class="dnc-ref-kpi-label">Konversi Referal Premium</div>
+        <div class="dnc-ref-kpi-nilai is-primer">${komisi.length}</div>
+        <div class="dnc-ref-kpi-sub">${jendela.dibuka ? `Klaim DIBUKA (${esc(jendela.namaBulan)})` : `Klaim tgl ${jendela.tglMulai}–${jendela.tglSelesai}/bulan`}</div>
+      </div>
+      <div class="dnc-ref-kpi-kartu">
+        <div class="dnc-ref-kpi-label">Pengajuan Menunggu</div>
+        <div class="dnc-ref-kpi-nilai">${klaimMenunggu.length}</div>
+        <div class="dnc-ref-kpi-sub">Total ${esc(formatRupiah(nomMenunggu))}</div>
+      </div>
+      <div class="dnc-ref-kpi-kartu">
+        <div class="dnc-ref-kpi-label">Komisi Telah Dicairkan</div>
+        <div class="dnc-ref-kpi-nilai is-aksen">${esc(formatRupiah(totalCair))}</div>
+        <div class="dnc-ref-kpi-sub">${klaim.filter(k => k.status_klaim === 'Disetujui').length} pengajuan disetujui</div>
+      </div>
+      <div class="dnc-ref-kpi-kartu">
+        <div class="dnc-ref-kpi-label">Saldo Siap Klaim Peserta</div>
+        <div class="dnc-ref-kpi-nilai">${esc(formatRupiah(saldoBelumKlaim))}</div>
+        <div class="dnc-ref-kpi-sub">Akumulasi komisi aktif</div>
+      </div>`;
+  }
+
+  const petaUser = new Map((stateMemori.pengguna || []).map(u => [u.id, u]));
+
+  if (tbodyKlaim) {
+    const q = teks(document.getElementById('m7-ref-cari')?.value.trim());
+    const fStatus = document.getElementById('m7-ref-filter-status')?.value || '';
+    const filtered = klaim.filter(k => {
+      if (fStatus && k.status_klaim !== fStatus) return false;
+      if (q && !teks(`${k.nama_referrer} ${k.email_referrer} ${k.kode_referal} ${k.periode_bulan} ${k.nama_channel} ${k.nomor_rekening} ${k.nama_pemilik} ${k.status_klaim}`).includes(q)) return false;
+      return true;
+    });
+
+    if (!filtered.length) {
+      tbodyKlaim.innerHTML = `<tr><td colspan="6" class="dnc-tabel-kosong">Belum ada pengajuan klaim komisi referal yang sesuai filter.</td></tr>`;
+    } else {
+      tbodyKlaim.innerHTML = filtered.map(k => {
+        const refUser = petaUser.get(k.referrer_id);
+        const waPeserta = normalisasiNomorWa(refUser?.nomor_hp || '');
+        const pesanWaPeserta = `Halo ${k.nama_referrer || 'Peserta'}, informasi terkait pengajuan klaim komisi referal periode ${k.periode_bulan || '-'} sebesar ${formatRupiah(k.nominal_klaim || 0)} (${k.nama_channel || ''} ${k.nomor_rekening || ''}). Status saat ini: ${k.status_klaim || 'Menunggu'}.`;
+        const linkWa = waPeserta ? buatUrlWhatsapp(waPeserta, pesanWaPeserta) : '';
+        const tombolAksi = k.status_klaim === 'Menunggu'
+          ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="dnc-btn dnc-btn-aksen dnc-btn-kecil" data-aksi="setujui-klaim" data-id="${esc(k.id)}">Setujui / Cair</button>
+              <button type="button" class="dnc-btn dnc-btn-bahaya-halus dnc-btn-kecil" data-aksi="tolak-klaim" data-id="${esc(k.id)}">Tolak</button>
+              ${linkWa ? `<a href="${esc(linkWa)}" target="_blank" rel="noopener noreferrer" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil">WA</a>` : ''}
+            </div>`
+          : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <span style="font-size:12px;color:var(--text-muted);">${esc(k.diproses_oleh ? `Oleh ${k.diproses_oleh}` : 'Selesai')}</span>
+              ${linkWa ? `<a href="${esc(linkWa)}" target="_blank" rel="noopener noreferrer" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil">WA</a>` : ''}
+            </div>`;
+        return `
+          <tr>
+            <td data-label="Peserta & Kode Ref">
+              <strong>${esc(k.nama_referrer || 'Peserta')}</strong>
+              <div style="font-size:12px;color:var(--text-muted);">${esc(k.email_referrer || '-')} • <code>${esc(k.kode_referal || '-')}</code></div>
+            </td>
+            <td data-label="Periode & Tanggal">
+              <strong>${esc(k.periode_bulan || '-')}</strong>
+              <div style="font-size:12px;color:var(--text-muted);">${esc(formatTanggalWaktu(k.dibuat_pada))}</div>
+            </td>
+            <td data-label="Nominal Klaim"><strong>${esc(formatRupiah(k.nominal_klaim || 0))}</strong></td>
+            <td data-label="Tujuan Pencairan">
+              <div><strong>${esc(k.metode_pencairan || 'Bank')} — ${esc(k.nama_channel || '-')}</strong></div>
+              <div style="font-size:12px;color:var(--text-muted);">${esc(k.nomor_rekening || '-')} (a.n. ${esc(k.nama_pemilik || '-')})</div>
+            </td>
+            <td data-label="Status">
+              <span class="dnc-badge ${kelasBadgeKlaimRef(k.status_klaim)}">${esc(k.status_klaim || 'Menunggu')}</span>
+              ${k.catatan_admin ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">${esc(k.catatan_admin)}</div>` : ''}
+            </td>
+            <td data-label="Aksi">${tombolAksi}</td>
+          </tr>`;
+      }).join('');
+    }
+  }
+
+  if (tbodyPerforma) {
+    const petaPerf = new Map();
+    const pastikanEntry = (uid) => {
+      if (!uid) return null;
+      if (!petaPerf.has(uid)) {
+        const u = petaUser.get(uid);
+        petaPerf.set(uid, {
+          id: uid,
+          nama: u?.nama_lengkap || 'Peserta',
+          email: u?.email || '',
+          kode: u?.kode_referal || '-',
+          totalDaftar: 0,
+          totalUpgrade: 0,
+          totalKomisi: 0,
+          saldoSiap: 0
+        });
+      }
+      return petaPerf.get(uid);
+    };
+
+    (stateMemori.pengguna || []).forEach(u => {
+      if (u.direferensikan_oleh) {
+        const ent = pastikanEntry(u.direferensikan_oleh);
+        if (ent) ent.totalDaftar += 1;
+      }
+    });
+    komisi.forEach(km => {
+      const ent = pastikanEntry(km.referrer_id);
+      if (!ent) return;
+      if (km.kode_referal && ent.kode === '-') ent.kode = km.kode_referal;
+      if (ent.nama === 'Peserta' && km.nama_referrer) ent.nama = km.nama_referrer;
+      ent.totalUpgrade += 1;
+      const nom = Number(km.nominal_komisi) || 0;
+      ent.totalKomisi += nom;
+      if (km.status_komisi === 'Siap Klaim') ent.saldoSiap += nom;
+    });
+
+    const daftarPerf = Array.from(petaPerf.values())
+      .map(x => ({ ...x, totalDaftar: Math.max(x.totalDaftar, x.totalUpgrade) }))
+      .sort((a, b) => (b.totalKomisi - a.totalKomisi) || (b.totalDaftar - a.totalDaftar));
+
+    if (!daftarPerf.length) {
+      tbodyPerforma.innerHTML = `<tr><td colspan="6" class="dnc-tabel-kosong">Belum ada aktivitas referal tercatat.</td></tr>`;
+    } else {
+      tbodyPerforma.innerHTML = daftarPerf.map(p => `
+        <tr>
+          <td data-label="Pengajak (Referrer)">
+            <strong>${esc(p.nama)}</strong>
+            ${p.email ? `<div style="font-size:12px;color:var(--text-muted);">${esc(p.email)}</div>` : ''}
+          </td>
+          <td data-label="Kode Referal"><code>${esc(p.kode)}</code></td>
+          <td data-label="Total Daftar">${p.totalDaftar}</td>
+          <td data-label="Upgrade Premium"><span class="dnc-badge dnc-badge-primer">${p.totalUpgrade}</span></td>
+          <td data-label="Total Komisi"><strong>${esc(formatRupiah(p.totalKomisi))}</strong></td>
+          <td data-label="Saldo Siap Klaim"><strong style="color:var(--accent);">${esc(formatRupiah(p.saldoSiap))}</strong></td>
+        </tr>`).join('');
+    }
+  }
+}
+
+function bukaModalProsesKlaimRefM7(klaimId, statusBaru) {
+  const klaim = (stateMemori.referalAdmin?.klaim || []).find(k => k.id === klaimId);
+  if (!klaim) return;
+  const isSetuju = statusBaru === 'Disetujui';
+  bukaModal({
+    judul: isSetuju ? 'Setujui & Tandai Klaim Cair' : 'Tolak Pengajuan Klaim Komisi',
+    isiHtml: `
+      <form id="form-m7-proses-klaim-ref" novalidate>
+        <div style="padding:12px;border-radius:var(--radius-sm);background:var(--bg-body);border:1px solid var(--border);margin-bottom:14px;font-size:13px;line-height:1.5;">
+          <div><strong>Peserta:</strong> ${esc(klaim.nama_referrer || 'Peserta')} (<code>${esc(klaim.kode_referal || '-')}</code>)</div>
+          <div><strong>Periode / Nominal:</strong> ${esc(klaim.periode_bulan || '-')} • <strong>${esc(formatRupiah(klaim.nominal_klaim || 0))}</strong></div>
+          <div><strong>Tujuan:</strong> ${esc(klaim.metode_pencairan || 'Bank')} ${esc(klaim.nama_channel || '-')} • ${esc(klaim.nomor_rekening || '-')} (a.n. ${esc(klaim.nama_pemilik || '-')})</div>
+        </div>
+        <div class="dnc-grup-form">
+          <label for="m7-ref-catatan-proses" class="dnc-label ${isSetuju ? '' : 'dnc-label-wajib'}">${isSetuju ? 'Catatan Transfer / Nomor Referensi (Opsional)' : 'Alasan Penolakan (Wajib Diisi)'}</label>
+          <textarea id="m7-ref-catatan-proses" class="dnc-textarea" rows="3" placeholder="${isSetuju ? 'Contoh: Transfer sukses via BCA a.n. Admin pada tanggal ...' : 'Contoh: Nomor rekening tidak sesuai nama pemilik, silakan ajukan ulang.'}" ${isSetuju ? '' : 'required'}></textarea>
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);">${isSetuju ? 'Saldo komisi yang terhubung akan berubah menjadi Sudah Diklaim.' : 'Saldo komisi peserta akan dikembalikan ke status Siap Klaim agar dapat diajukan kembali.'}</div>
+      </form>`,
+    aksiHtml: `
+      <button type="button" class="dnc-btn dnc-btn-sekunder" onclick="tutupModal()">Batal</button>
+      <button type="submit" form="form-m7-proses-klaim-ref" id="btn-m7-submit-proses-klaim" class="dnc-btn ${isSetuju ? 'dnc-btn-aksen' : 'dnc-btn-bahaya'}">${isSetuju ? 'Ya, Tandai Cair' : 'Tolak Pengajuan'}</button>`
+  });
+
+  document.getElementById('form-m7-proses-klaim-ref')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const catatan = (document.getElementById('m7-ref-catatan-proses')?.value || '').trim();
+    if (!isSetuju && !catatan) {
+      tampilkanToast('Mohon isi alasan penolakan klaim.', 'peringatan');
+      return;
+    }
+    const btn = document.getElementById('btn-m7-submit-proses-klaim');
+    await denganLoading(btn, 'Memproses...', async () => {
+      await DB.prosesKlaimReferalAdmin(klaimId, statusBaru, catatan);
+      tutupModal();
+      await muatPanelReferalM7(true);
+      tampilkanToast(isSetuju ? 'Pengajuan klaim berhasil disetujui & ditandai cair.' : 'Pengajuan klaim ditolak dan saldo dikembalikan ke Siap Klaim.', 'sukses');
+    });
+  });
+}
 // ===== AKHIR BLOK: DNC_M7_PENGGUNA_SISTEM =====
 
 // ===== BLOK: DNC_M8_PROFIL_SANDI =====
@@ -8020,6 +8841,284 @@ async function muatMenuM8() {
     const useEl = btn?.querySelector('use');
     if (useEl) useEl.setAttribute('href', '#icon-eye');
   }
+
+  await renderPanelReferalM8(false);
+}
+
+async function renderPanelReferalM8(paksa = false) {
+  const card = document.getElementById('card-m8-referal');
+  const user = stateMemori.userAktif;
+  if (!card) return;
+  const cfg = dapatkanPengaturanReferal();
+  if (!user || user.role !== 'peserta' || !cfg.aktif) {
+    card.classList.add('dnc-disembunyikan');
+    return;
+  }
+  card.classList.remove('dnc-disembunyikan');
+
+  let dataRef = stateMemori.referalSaya;
+  if (!dataRef || paksa) {
+    try {
+      dataRef = await DB.ambilRingkasanReferalPeserta(user.id);
+      stateMemori.referalSaya = dataRef;
+    } catch (err) {
+      tampilkanToast(err.message || 'Gagal memuat ringkasan referal Anda.', 'error');
+      dataRef = dataRef || {
+        kode_referal: user.kode_referal || '',
+        total_terundang: 0,
+        total_upgrade: 0,
+        saldo_siap_klaim: 0,
+        total_klaim_menunggu: 0,
+        total_komisi_cair: 0,
+        daftar_undangan: [],
+        riwayat_klaim: [],
+        migrasi_siap: true
+      };
+    }
+  }
+
+  const kode = dataRef?.kode_referal || user.kode_referal || '';
+  const tautan = buatTautanReferal(kode);
+  const jendela = cekJendelaKlaimReferal();
+  const saldo = Number(dataRef?.saldo_siap_klaim || 0);
+  const menunggu = Number(dataRef?.total_klaim_menunggu || 0);
+  const cair = Number(dataRef?.total_komisi_cair || 0);
+  const undangan = Array.isArray(dataRef?.daftar_undangan) ? dataRef.daftar_undangan : [];
+  const riwayatKlaim = Array.isArray(dataRef?.riwayat_klaim) ? dataRef.riwayat_klaim : [];
+
+  const subEl = document.getElementById('m8-ref-subjudul');
+  if (subEl) {
+    subEl.innerHTML = `Bagikan kode atau tautan undangan Anda. Setiap teman yang upgrade ke Premium menghasilkan komisi <strong>${esc(formatRupiah(cfg.komisiNominal))}</strong> yang dapat diklaim tiap tanggal <strong>${cfg.tglMulai}–${cfg.tglSelesai}</strong> awal bulan (min. ${esc(formatRupiah(cfg.minKlaim))}).`;
+  }
+
+  const kodeBox = document.getElementById('m8-ref-kode-box');
+  if (kodeBox) {
+    const pesanBagikan = `Yuk persiapan Tryout CAT CPNS bareng! Daftar pakai kode referal saya (${kode}) lewat tautan ini: ${tautan}`;
+    const urlBagikanWa = `https://wa.me/?text=${encodeURIComponent(pesanBagikan)}`;
+    kodeBox.innerHTML = `
+      <div class="dnc-ref-box">
+        <div class="dnc-ref-kode-row">
+          <div>
+            <div style="font-size:12px;color:var(--text-muted);font-weight:600;margin-bottom:4px;">Kode Referal Pribadi Anda</div>
+            <span class="dnc-ref-kode-pill">${esc(kode || 'Menunggu Migrasi SQL')}</span>
+          </div>
+          <div class="dnc-ref-aksi-bar">
+            <button type="button" id="btn-m8-salin-kode-ref" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil" ${kode ? '' : 'disabled'}>
+              <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-copy"></use></svg>
+              <span>Salin Kode</span>
+            </button>
+            <button type="button" id="btn-m8-salin-link-ref" class="dnc-btn dnc-btn-primer dnc-btn-kecil" ${kode ? '' : 'disabled'}>
+              <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-share"></use></svg>
+              <span>Salin Tautan</span>
+            </button>
+            ${kode ? `<a href="${esc(urlBagikanWa)}" target="_blank" rel="noopener noreferrer" class="dnc-btn dnc-btn-aksen dnc-btn-kecil">Bagikan ke WA</a>` : ''}
+          </div>
+        </div>
+        ${kode ? `<div class="dnc-ref-link-preview">${esc(tautan)}</div>` : ''}
+      </div>`;
+    document.getElementById('btn-m8-salin-kode-ref')?.addEventListener('click', () => salinTeksKeClipboard(kode, `Kode referal ${kode} berhasil disalin!`));
+    document.getElementById('btn-m8-salin-link-ref')?.addEventListener('click', () => salinTeksKeClipboard(tautan, 'Tautan undangan referal berhasil disalin!'));
+  }
+
+  const kpiEl = document.getElementById('m8-ref-kpi');
+  if (kpiEl) {
+    kpiEl.innerHTML = `
+      <div class="dnc-ref-kpi-kartu">
+        <div class="dnc-ref-kpi-label">Teman Terundang</div>
+        <div class="dnc-ref-kpi-nilai">${Number(dataRef?.total_terundang || 0)}</div>
+        <div class="dnc-ref-kpi-sub">Daftar dengan kode Anda</div>
+      </div>
+      <div class="dnc-ref-kpi-kartu">
+        <div class="dnc-ref-kpi-label">Upgrade Premium</div>
+        <div class="dnc-ref-kpi-nilai is-primer">${Number(dataRef?.total_upgrade || 0)}</div>
+        <div class="dnc-ref-kpi-sub">Komisi ${esc(formatRupiah(cfg.komisiNominal))}/upgrade</div>
+      </div>
+      <div class="dnc-ref-kpi-kartu">
+        <div class="dnc-ref-kpi-label">Saldo Siap Klaim</div>
+        <div class="dnc-ref-kpi-nilai is-aksen">${esc(formatRupiah(saldo))}</div>
+        <div class="dnc-ref-kpi-sub">Minimal klaim ${esc(formatRupiah(cfg.minKlaim))}</div>
+      </div>
+      <div class="dnc-ref-kpi-kartu">
+        <div class="dnc-ref-kpi-label">Total Komisi Cair</div>
+        <div class="dnc-ref-kpi-nilai">${esc(formatRupiah(cair))}</div>
+        <div class="dnc-ref-kpi-sub">${menunggu > 0 ? `Menunggu: ${esc(formatRupiah(menunggu))}` : 'Belum ada klaim tertunda'}</div>
+      </div>`;
+  }
+
+  const klaimSlot = document.getElementById('m8-ref-klaim-slot');
+  if (klaimSlot) {
+    const syaratTierOk = cfg.syaratTier !== 'Premium' || isPesertaPremium(user);
+    const klaimPeriodeIni = riwayatKlaim.find(k => k.periode_bulan === jendela.periodeBulan && k.status_klaim !== 'Ditolak');
+    const saldoCukup = saldo >= cfg.minKlaim && saldo > 0;
+    const migrasiOk = dataRef?.migrasi_siap !== false;
+    const bisaKlaim = migrasiOk && jendela.dibuka && syaratTierOk && !klaimPeriodeIni && saldoCukup;
+
+    let alasanTambahan = '';
+    if (!migrasiOk) {
+      alasanTambahan = 'Sistem database referal sedang disiapkan oleh Admin.';
+    } else if (!syaratTierOk) {
+      alasanTambahan = 'Pengajuan klaim khusus untuk peserta berstatus akun Premium.';
+    } else if (klaimPeriodeIni) {
+      alasanTambahan = `Anda sudah mengajukan klaim periode ${jendela.namaBulan} (${formatRupiah(klaimPeriodeIni.nominal_klaim || 0)} — Status: ${klaimPeriodeIni.status_klaim}).`;
+    } else if (!saldoCukup) {
+      alasanTambahan = `Saldo siap klaim saat ini ${formatRupiah(saldo)}. Kumpulkan minimal ${formatRupiah(cfg.minKlaim)} untuk mencairkan komisi.`;
+    } else if (jendela.dibuka) {
+      alasanTambahan = `Saldo Anda (${formatRupiah(saldo)}) memenuhi syarat dan siap dicairkan sekarang.`;
+    }
+
+    const klaimAktifWa = riwayatKlaim.find(k => k.status_klaim === 'Menunggu') || klaimPeriodeIni || riwayatKlaim[0];
+    const waAdmin = normalisasiNomorWa(stateMemori.pengaturan?.qris_wa_admin || '');
+    const pesanWaAdmin = klaimAktifWa
+      ? `Halo Admin ${stateMemori.pengaturan?.nama_lembaga || 'CAT CPNS'}, saya ingin konfirmasi pengajuan klaim komisi referal.
+Nama: ${user.nama_lengkap || '-'}
+Email: ${user.email || '-'}
+Kode Referal: ${kode || '-'}
+Periode: ${klaimAktifWa.periode_bulan || jendela.periodeBulan}
+Nominal: ${formatRupiah(klaimAktifWa.nominal_klaim || saldo)}
+Tujuan: ${klaimAktifWa.metode_pencairan || 'Bank'} ${klaimAktifWa.nama_channel || '-'} - ${klaimAktifWa.nomor_rekening || '-'} (a.n. ${klaimAktifWa.nama_pemilik || user.nama_lengkap || '-'})
+Terima kasih.`
+      : `Halo Admin ${stateMemori.pengaturan?.nama_lembaga || 'CAT CPNS'}, saya ingin menanyakan pencairan komisi referal.
+Nama: ${user.nama_lengkap || '-'}
+Email: ${user.email || '-'}
+Kode Referal: ${kode || '-'}
+Saldo Siap Klaim: ${formatRupiah(saldo)}.`;
+    const linkWaAdmin = waAdmin ? buatUrlWhatsapp(waAdmin, pesanWaAdmin) : '';
+
+    klaimSlot.innerHTML = `
+      <div class="dnc-ref-klaim-box ${bisaKlaim ? 'dnc-ref-klaim-aktif' : 'dnc-ref-klaim-tunggu'}">
+        <div class="dnc-ref-klaim-info">
+          <div class="dnc-ref-klaim-judul">${jendela.dibuka ? `Jendela Klaim Awal Bulan Dibuka (${esc(jendela.namaBulan)})` : `Klaim Komisi Awal Bulan (Tgl ${cfg.tglMulai}–${cfg.tglSelesai} WIB)`}</div>
+          <div class="dnc-ref-klaim-teks">${esc(jendela.pesanJendela)} ${alasanTambahan ? `<strong>${esc(alasanTambahan)}</strong>` : ''}</div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">${esc(cfg.catatan)}</div>
+        </div>
+        <div class="dnc-ref-klaim-aksi">
+          <button type="button" id="btn-m8-ajukan-klaim" class="dnc-btn dnc-btn-primer dnc-btn-kecil" ${bisaKlaim ? '' : 'disabled'}>Ajukan Klaim Komisi</button>
+          ${linkWaAdmin
+            ? `<a href="${esc(linkWaAdmin)}" target="_blank" rel="noopener noreferrer" id="btn-m8-wa-klaim-admin" class="dnc-btn dnc-btn-aksen dnc-btn-kecil">Konfirmasi WA Admin</a>`
+            : `<button type="button" id="btn-m8-wa-klaim-admin" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil">Konfirmasi WA Admin</button>`}
+        </div>
+      </div>`;
+
+    document.getElementById('btn-m8-ajukan-klaim')?.addEventListener('click', bukaModalKlaimReferalM8);
+    if (!linkWaAdmin) {
+      document.getElementById('btn-m8-wa-klaim-admin')?.addEventListener('click', () => {
+        tampilkanToast('Nomor WhatsApp Admin belum diatur di Pengaturan QRIS.', 'info');
+      });
+    }
+  }
+
+  const tbodyUndangan = document.getElementById('m8-ref-tbody-undangan');
+  if (tbodyUndangan) {
+    if (!undangan.length) {
+      tbodyUndangan.innerHTML = `<tr><td colspan="5" class="dnc-tabel-kosong">Belum ada teman yang mendaftar menggunakan kode referal Anda.</td></tr>`;
+    } else {
+      tbodyUndangan.innerHTML = undangan.map(u => {
+        const tierT = u.tier_teman === 'Premium' ? 'Premium' : 'Gratis';
+        return `
+          <tr>
+            <td data-label="Nama Teman"><strong>${esc(u.nama_teman || 'Peserta')}</strong></td>
+            <td data-label="Tanggal Daftar">${esc(formatTanggal(u.tanggal_daftar || u.dibuat_pada))}</td>
+            <td data-label="Status Akun"><span class="dnc-tier-badge ${kelasBadgeTier(tierT)}">${esc(tierT)}</span></td>
+            <td data-label="Komisi"><strong>${esc(formatRupiah(u.nominal_komisi || 0))}</strong></td>
+            <td data-label="Status Komisi"><span class="dnc-badge ${kelasBadgeKomisiRef(u.status_komisi)}">${esc(u.status_komisi || 'Menunggu Upgrade')}</span></td>
+          </tr>`;
+      }).join('');
+    }
+  }
+
+  const tbodyKlaim = document.getElementById('m8-ref-tbody-klaim');
+  if (tbodyKlaim) {
+    if (!riwayatKlaim.length) {
+      tbodyKlaim.innerHTML = `<tr><td colspan="5" class="dnc-tabel-kosong">Belum ada riwayat pengajuan klaim komisi.</td></tr>`;
+    } else {
+      tbodyKlaim.innerHTML = riwayatKlaim.map(k => `
+        <tr>
+          <td data-label="Tanggal & Periode">
+            <strong>${esc(k.periode_bulan || '-')}</strong>
+            <div style="font-size:12px;color:var(--text-muted);">${esc(formatTanggalWaktu(k.dibuat_pada))}</div>
+          </td>
+          <td data-label="Nominal Klaim"><strong>${esc(formatRupiah(k.nominal_klaim || 0))}</strong></td>
+          <td data-label="Tujuan Pencairan">
+            <div><strong>${esc(k.metode_pencairan || 'Bank')} — ${esc(k.nama_channel || '-')}</strong></div>
+            <div style="font-size:12px;color:var(--text-muted);">${esc(k.nomor_rekening || '-')} (a.n. ${esc(k.nama_pemilik || '-')})</div>
+          </td>
+          <td data-label="Status"><span class="dnc-badge ${kelasBadgeKlaimRef(k.status_klaim)}">${esc(k.status_klaim || 'Menunggu')}</span></td>
+          <td data-label="Catatan Admin">${esc(k.catatan_admin || '-')}</td>
+        </tr>`).join('');
+    }
+  }
+}
+
+function bukaModalKlaimReferalM8() {
+  const user = stateMemori.userAktif;
+  const dataRef = stateMemori.referalSaya;
+  if (!user || !dataRef) return;
+  const cfg = dapatkanPengaturanReferal();
+  const jendela = cekJendelaKlaimReferal();
+  const saldo = Number(dataRef.saldo_siap_klaim || 0);
+  if (!jendela.dibuka) {
+    tampilkanToast(jendela.pesanJendela, 'peringatan');
+    return;
+  }
+  if (saldo < cfg.minKlaim) {
+    tampilkanToast(`Saldo siap klaim (${formatRupiah(saldo)}) belum mencapai minimal ${formatRupiah(cfg.minKlaim)}.`, 'peringatan');
+    return;
+  }
+
+  bukaModal({
+    judul: `Ajukan Klaim Komisi (${jendela.namaBulan})`,
+    isiHtml: `
+      <form id="form-m8-ajukan-klaim" novalidate>
+        <div style="padding:12px 14px;border-radius:var(--radius-sm);background:var(--accent-soft);border:1px solid #A7F3D0;color:#065F46;margin-bottom:14px;font-size:13px;">
+          <div><strong>Nominal Pencairan:</strong> ${esc(formatRupiah(saldo))}</div>
+          <div><strong>Periode Klaim:</strong> ${esc(jendela.namaBulan)} (Tanggal ${cfg.tglMulai}–${cfg.tglSelesai} WIB)</div>
+        </div>
+        <div class="dnc-grup-form">
+          <label for="m8-klaim-metode" class="dnc-label dnc-label-wajib">Metode Pencairan</label>
+          <select id="m8-klaim-metode" class="dnc-select" required>
+            <option value="Bank">Transfer Bank</option>
+            <option value="E-Wallet">E-Wallet (DANA / OVO / GoPay / ShopeePay)</option>
+          </select>
+        </div>
+        <div class="dnc-grup-form">
+          <label for="m8-klaim-channel" class="dnc-label dnc-label-wajib">Nama Bank / E-Wallet</label>
+          <input type="text" id="m8-klaim-channel" class="dnc-input" maxlength="40" placeholder="Contoh: BCA, BRI, Mandiri, DANA, OVO, GoPay" required>
+        </div>
+        <div class="dnc-grup-form">
+          <label for="m8-klaim-norek" class="dnc-label dnc-label-wajib">Nomor Rekening / Nomor HP E-Wallet</label>
+          <input type="text" id="m8-klaim-norek" class="dnc-input" maxlength="40" placeholder="Masukkan nomor rekening atau nomor HP terdaftar" required>
+        </div>
+        <div class="dnc-grup-form">
+          <label for="m8-klaim-pemilik" class="dnc-label dnc-label-wajib">Nama Pemilik Rekening / Akun</label>
+          <input type="text" id="m8-klaim-pemilik" class="dnc-input" maxlength="80" value="${esc(user.nama_lengkap || '')}" required>
+        </div>
+      </form>`,
+    aksiHtml: `
+      <button type="button" class="dnc-btn dnc-btn-sekunder" onclick="tutupModal()">Batal</button>
+      <button type="submit" form="form-m8-ajukan-klaim" id="btn-m8-submit-klaim" class="dnc-btn dnc-btn-primer">Kirim Pengajuan Klaim</button>`
+  });
+
+  document.getElementById('form-m8-ajukan-klaim')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const payload = {
+      metode_pencairan: document.getElementById('m8-klaim-metode')?.value || 'Bank',
+      nama_channel: (document.getElementById('m8-klaim-channel')?.value || '').trim(),
+      nomor_rekening: (document.getElementById('m8-klaim-norek')?.value || '').trim(),
+      nama_pemilik: (document.getElementById('m8-klaim-pemilik')?.value || '').trim()
+    };
+    if (!payload.nama_channel || !payload.nomor_rekening || !payload.nama_pemilik) {
+      tampilkanToast('Lengkapi Nama Bank/E-Wallet, Nomor Rekening/HP, dan Nama Pemilik.', 'peringatan');
+      return;
+    }
+    const btn = document.getElementById('btn-m8-submit-klaim');
+    await denganLoading(btn, 'Mengirim...', async () => {
+      await DB.ajukanKlaimReferal(user.id, payload);
+      tutupModal();
+      await renderPanelReferalM8(true);
+      await renderKartuReferalM1Peserta();
+      tampilkanToast('Pengajuan klaim komisi berhasil dikirim! Silakan klik Konfirmasi WA Admin bila diperlukan.', 'sukses');
+    });
+  });
 }
 
 async function prosesGantiKataSandi(e) {
@@ -8326,19 +9425,26 @@ function pasangSemuaEvent() {
     window.print();
   });
 
-  // M7 Pengguna & Sistem
+  // M7 Pengguna, Sistem & Referal
   const setSubtabM7 = mode => {
-    document.getElementById('tab-m7-pengguna').classList.toggle('aktif', mode === 'pengguna');
-    document.getElementById('tab-m7-sistem').classList.toggle('aktif', mode === 'sistem');
-    document.getElementById('m7-panel-pengguna').classList.toggle('dnc-disembunyikan', mode !== 'pengguna');
-    document.getElementById('m7-panel-sistem').classList.toggle('dnc-disembunyikan', mode !== 'sistem');
+    document.getElementById('tab-m7-pengguna')?.classList.toggle('aktif', mode === 'pengguna');
+    document.getElementById('tab-m7-sistem')?.classList.toggle('aktif', mode === 'sistem');
+    document.getElementById('tab-m7-referal')?.classList.toggle('aktif', mode === 'referal');
+    document.getElementById('m7-panel-pengguna')?.classList.toggle('dnc-disembunyikan', mode !== 'pengguna');
+    document.getElementById('m7-panel-sistem')?.classList.toggle('dnc-disembunyikan', mode !== 'sistem');
+    document.getElementById('m7-panel-referal')?.classList.toggle('dnc-disembunyikan', mode !== 'referal');
+    if (mode === 'referal') muatPanelReferalM7(false);
   };
-  document.getElementById('tab-m7-pengguna').addEventListener('click', () => setSubtabM7('pengguna'));
-  document.getElementById('tab-m7-sistem').addEventListener('click', () => setSubtabM7('sistem'));
+  document.getElementById('tab-m7-pengguna')?.addEventListener('click', () => setSubtabM7('pengguna'));
+  document.getElementById('tab-m7-sistem')?.addEventListener('click', () => setSubtabM7('sistem'));
+  document.getElementById('tab-m7-referal')?.addEventListener('click', () => setSubtabM7('referal'));
   document.getElementById('btn-m7-tambah-pengguna').addEventListener('click', () => bukaModalFormPengguna(null));
   document.getElementById('m7-cari').addEventListener('input', renderTabelPenggunaM7);
   document.getElementById('m7-filter-role').addEventListener('change', renderTabelPenggunaM7);
   document.getElementById('m7-filter-tier')?.addEventListener('change', renderTabelPenggunaM7);
+  ['m7-qris-nominal', 'm7-qris-harga-asli', 'm7-qris-label-promo'].forEach(idEl => {
+    document.getElementById(idEl)?.addEventListener('input', perbaruiPratinjauPromoQrisM7);
+  });
   document.getElementById('m7-qris-file')?.addEventListener('change', async function () {
     const file = this.files && this.files[0];
     if (!file) return;
@@ -8354,6 +9460,8 @@ function pasangSemuaEvent() {
   });
   document.getElementById('btn-m7-simpan-qris')?.addEventListener('click', async function () {
     const nominal = String(Math.max(0, Math.round(Number(document.getElementById('m7-qris-nominal')?.value) || 0)));
+    const hargaAsli = String(Math.max(0, Math.round(Number(document.getElementById('m7-qris-harga-asli')?.value) || 0)));
+    const labelPromo = (document.getElementById('m7-qris-label-promo')?.value || '').trim();
     const waAdminRaw = (document.getElementById('m7-qris-wa-admin')?.value || '').trim();
     const waAdmin = waAdminRaw ? normalisasiNomorWa(waAdminRaw) : '';
     const instruksi = (document.getElementById('m7-qris-instruksi')?.value || '').trim();
@@ -8364,6 +9472,8 @@ function pasangSemuaEvent() {
       await DB.simpanBanyakPengaturan({
         qris_gambar_data: gambarFinal,
         qris_nominal: nominal,
+        qris_harga_asli: hargaAsli,
+        qris_label_promo: labelPromo,
         qris_wa_admin: waAdmin,
         qris_instruksi: instruksi || 'Scan barcode QRIS sesuai nominal, kirim bukti transfer ke WhatsApp Admin, lalu klik Saya Sudah Transfer untuk aktivasi akun Premium.'
       });
@@ -8372,8 +9482,76 @@ function pasangSemuaEvent() {
       if (inpFile) inpFile.value = '';
       renderKartuQrisM7(true);
       perbaruiHargaPremiumLogin();
-      tampilkanToast(gambarFinal ? 'Pengaturan QRIS Upgrade Premium berhasil disimpan dan langsung aktif di modal upgrade peserta.' : 'Pengaturan biaya & instruksi Upgrade Premium disimpan.', 'sukses');
+      tampilkanToast(gambarFinal ? 'Pengaturan QRIS & harga promo berhasil disimpan dan langsung aktif.' : 'Pengaturan harga promo & instruksi Upgrade Premium disimpan.', 'sukses');
     });
+  });
+
+  // Event Sub-tab Referal & Klaim Komisi (M7 Admin)
+  document.getElementById('form-m7-ref-pengaturan')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const aktif = document.getElementById('m7-ref-aktif')?.value === 'false' ? 'false' : 'true';
+    const komisi = Math.max(0, Math.round(Number(document.getElementById('m7-ref-komisi')?.value) || 0));
+    const minKlaim = Math.max(0, Math.round(Number(document.getElementById('m7-ref-min-klaim')?.value) || 0));
+    const tglMulai = Math.min(28, Math.max(1, Math.round(Number(document.getElementById('m7-ref-tgl-mulai')?.value) || 1)));
+    const tglSelesai = Math.min(28, Math.max(1, Math.round(Number(document.getElementById('m7-ref-tgl-selesai')?.value) || 5)));
+    if (tglSelesai < tglMulai) {
+      tampilkanToast('Tanggal selesai klaim tidak boleh lebih kecil dari tanggal mulai.', 'peringatan');
+      return;
+    }
+    const syaratTier = document.getElementById('m7-ref-syarat-tier')?.value === 'Premium' ? 'Premium' : 'Semua';
+    const catatan = (document.getElementById('m7-ref-catatan')?.value || '').trim();
+    const btn = document.getElementById('btn-m7-simpan-ref');
+    await denganLoading(btn, 'Menyimpan...', async () => {
+      await DB.simpanBanyakPengaturan({
+        ref_aktif: aktif,
+        ref_komisi_nominal: String(komisi),
+        ref_min_klaim: String(minKlaim),
+        ref_klaim_tgl_mulai: String(tglMulai),
+        ref_klaim_tgl_selesai: String(tglSelesai),
+        ref_syarat_tier: syaratTier,
+        ref_catatan: catatan
+      });
+      isiFormPengaturanReferalM7();
+      renderKpiDanTabelReferalM7();
+      tampilkanToast('Pengaturan Program Referal & jendela klaim berhasil disimpan.', 'sukses');
+    });
+  });
+  document.getElementById('btn-m7-ref-muat-ulang')?.addEventListener('click', async function () {
+    await denganLoading(this, 'Memuat...', async () => {
+      await muatPanelReferalM7(true);
+      tampilkanToast('Data referal & klaim komisi diperbarui.', 'info');
+    });
+  });
+  document.getElementById('m7-ref-cari')?.addEventListener('input', renderKpiDanTabelReferalM7);
+  document.getElementById('m7-ref-filter-status')?.addEventListener('change', renderKpiDanTabelReferalM7);
+  document.getElementById('m7-tbody-ref-klaim')?.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-aksi]');
+    if (!btn) return;
+    const id = btn.getAttribute('data-id');
+    const aksi = btn.getAttribute('data-aksi');
+    if (aksi === 'setujui-klaim') bukaModalProsesKlaimRefM7(id, 'Disetujui');
+    else if (aksi === 'tolak-klaim') bukaModalProsesKlaimRefM7(id, 'Ditolak');
+  });
+
+  // Event Panel Referal & Komisi Saya (M8 Peserta) + Input Daftar Kode Referal
+  document.getElementById('btn-m8-ref-muat-ulang')?.addEventListener('click', async function () {
+    await denganLoading(this, 'Menyegarkan...', async () => {
+      await renderPanelReferalM8(true);
+      tampilkanToast('Ringkasan referal & komisi diperbarui.', 'info');
+    });
+  });
+  const setSubtabM8Ref = mode => {
+    document.getElementById('tab-m8-ref-undangan')?.classList.toggle('aktif', mode === 'undangan');
+    document.getElementById('tab-m8-ref-klaim')?.classList.toggle('aktif', mode === 'klaim');
+    document.getElementById('m8-ref-panel-undangan')?.classList.toggle('dnc-disembunyikan', mode !== 'undangan');
+    document.getElementById('m8-ref-panel-klaim')?.classList.toggle('dnc-disembunyikan', mode !== 'klaim');
+  };
+  document.getElementById('tab-m8-ref-undangan')?.addEventListener('click', () => setSubtabM8Ref('undangan'));
+  document.getElementById('tab-m8-ref-klaim')?.addEventListener('click', () => setSubtabM8Ref('klaim'));
+  document.getElementById('daftar-kode-referal')?.addEventListener('input', function () {
+    const bersih = normalisasiKodeReferal(this.value);
+    if (this.value !== bersih) this.value = bersih;
+    sinkronkanInputReferalDaftar();
   });
   document.getElementById('btn-m7-hapus-qris')?.addEventListener('click', async function () {
     const ya = await konfirmasiAksi('Hapus Barcode QRIS Upgrade?', 'Gambar barcode QRIS akan dihapus dari modal Upgrade Premium (peserta tetap dapat melihat instruksi & menghubungi WhatsApp Admin).', 'Ya, Hapus');
@@ -8584,6 +9762,8 @@ async function jalankanAplikasi() {
   isiDropdownProvinsiDaftar();
   isiDropdownProvinsiCuacaLogin();
   pasangSemuaEvent();
+  deteksiKodeReferalDariUrl();
+  sinkronkanInputReferalDaftar();
   try {
     await inisialisasiSupabase();
     await Promise.all([muatPengaturanSistem(), muatCuacaBMKG()]);

@@ -2855,6 +2855,234 @@ body.dnc-auth-terbuka { overflow: hidden; }
   transform: scale(1.05);
 }
 
+
+/* ===== HARGA PROMO CORET & SISTEM KODE REFERAL (DIGITALNETCARE) ===== */
+.dnc-harga-promo-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dnc-harga-promo-baris {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dnc-harga-asli-coret {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.6px;
+  text-decoration-color: var(--danger);
+}
+.dnc-harga-promo-utama {
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--primary);
+  line-height: 1.2;
+}
+.dnc-badge-promo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--warning-soft);
+  color: #92400E;
+  border: 1px solid #FCD34D;
+  letter-spacing: 0.01em;
+}
+.dnc-badge-hemat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: #065F46;
+  border: 1px solid #A7F3D0;
+}
+.dnc-paket-compare-harga .dnc-harga-promo-utama {
+  font-size: 17px;
+}
+.dnc-banner-upgrade:not(.is-menunggu):not(.is-premium) .dnc-harga-asli-coret {
+  color: rgba(255, 255, 255, 0.78);
+  text-decoration-color: #FCA5A5;
+}
+.dnc-banner-upgrade:not(.is-menunggu):not(.is-premium) .dnc-harga-promo-utama {
+  color: #FFFFFF;
+  font-size: 18px;
+}
+.dnc-banner-upgrade:not(.is-menunggu):not(.is-premium) .dnc-badge-promo {
+  background: rgba(254, 243, 199, 0.96);
+  color: #92400E;
+  border-color: rgba(252, 211, 77, 0.85);
+}
+.dnc-banner-upgrade:not(.is-menunggu):not(.is-premium) .dnc-badge-hemat {
+  background: rgba(236, 253, 245, 0.96);
+  color: #065F46;
+  border-color: rgba(167, 243, 208, 0.85);
+}
+.dnc-qris-promo-preview {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  border: 1px dashed var(--border);
+  font-size: 12.5px;
+}
+
+/* Panel Referal Peserta (M8) & Admin (M7) */
+.dnc-ref-box {
+  background: linear-gradient(135deg, var(--primary-soft) 0%, #FFFFFF 100%);
+  border: 1px solid rgba(79, 70, 229, 0.22);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.dnc-ref-kode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.dnc-ref-kode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1.5px dashed var(--primary);
+  color: var(--primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  user-select: all;
+  box-shadow: var(--shadow-sm);
+}
+.dnc-ref-aksi-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dnc-ref-link-preview {
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  word-break: break-all;
+}
+.dnc-ref-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.dnc-ref-kpi-kartu {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: var(--shadow-sm);
+}
+.dnc-ref-kpi-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.dnc-ref-kpi-nilai {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+.dnc-ref-kpi-nilai.is-aksen {
+  color: #059669;
+}
+.dnc-ref-kpi-nilai.is-primer {
+  color: var(--primary);
+}
+.dnc-ref-kpi-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.dnc-ref-klaim-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.dnc-ref-klaim-box.dnc-ref-klaim-aktif {
+  background: var(--accent-soft);
+  border-color: #A7F3D0;
+  color: #065F46;
+}
+.dnc-ref-klaim-box.dnc-ref-klaim-tunggu {
+  background: var(--warning-soft);
+  border-color: #FCD34D;
+  color: #78350F;
+}
+.dnc-ref-klaim-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.dnc-ref-klaim-judul {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.dnc-ref-klaim-teks {
+  font-size: 12.5px;
+  line-height: 1.45;
+  opacity: 0.94;
+}
+.dnc-ref-klaim-aksi {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.dnc-ref-admin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.dnc-ref-daftar-note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #065F46;
+  background: var(--accent-soft);
+  border: 1px solid #A7F3D0;
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+}
+
 /* ===== RESPONSIF TABLET (768px - 1023px) ===== */
 @media (max-width: 1023px) and (min-width: 768px) {
   :root { --sidebar-w: 212px; }
@@ -2870,6 +3098,8 @@ body.dnc-auth-terbuka { overflow: hidden; }
   .dnc-fasilitas-admin-grid { grid-template-columns: 1fr; }
   .dnc-paket-upload-ringkas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dnc-img-opsi-grid { grid-template-columns: 1fr; }
+  .dnc-ref-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dnc-ref-admin-grid { grid-template-columns: 1fr; }
   .dnc-konten-dalam { padding: 20px; }
 }
 /* ===== AKHIR BLOK: DNC_STYLE ===== */
@@ -3183,5 +3413,19 @@ body.dnc-auth-terbuka { overflow: hidden; }
   .dnc-lightbox-backdrop { padding: 12px; }
   .dnc-lightbox-img { max-width: 96vw; max-height: 78vh; }
   .dnc-lightbox-tutup { top: 10px; right: 10px; width: 44px; height: 44px; }
+
+  /* Harga Promo Coret & Sistem Referal di HP */
+  .dnc-harga-promo-utama { font-size: 18px; }
+  .dnc-ref-box { padding: 13px; }
+  .dnc-ref-kode-row { flex-direction: column; align-items: stretch; }
+  .dnc-ref-kode-pill { width: 100%; justify-content: center; text-align: center; font-size: 16px; }
+  .dnc-ref-aksi-bar { flex-direction: column; align-items: stretch; width: 100%; }
+  .dnc-ref-aksi-bar .dnc-btn { width: 100%; min-height: 44px; }
+  .dnc-ref-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .dnc-ref-kpi-nilai { font-size: 17px; }
+  .dnc-ref-klaim-box { flex-direction: column; align-items: stretch; padding: 13px; }
+  .dnc-ref-klaim-aksi { width: 100%; }
+  .dnc-ref-klaim-aksi .dnc-btn { width: 100%; min-height: 44px; }
+  .dnc-ref-admin-grid { grid-template-columns: 1fr; }
 }
 /* ===== AKHIR BLOK: DNC_RESPONSIF_HP ===== */

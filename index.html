@@ -8,7 +8,7 @@
   <meta name="description" content="Sistem Tryout CAT CPNS - Platform Simulasi SKD TWK, TIU, dan TKP DigitalNetCare">
   <title>Sistem Tryout CAT CPNS</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='36' fill='%234F46E5'/%3E%3Ctext x='96' y='114' font-family='sans-serif' font-weight='700' font-size='64' fill='%23FFFFFF' text-anchor='middle'%3ECAT%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css?v=10">
+  <link rel="stylesheet" href="./style.css?v=11">
 </head>
 <body class="dnc-is-guest">
 
@@ -142,6 +142,28 @@
         <path d="M10 11v6"></path>
         <path d="M14 11v6"></path>
         <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+      </symbol>
+      <symbol id="icon-copy" viewBox="0 0 24 24">
+        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+      </symbol>
+      <symbol id="icon-share" viewBox="0 0 24 24">
+        <circle cx="18" cy="5" r="3"></circle>
+        <circle cx="6" cy="12" r="3"></circle>
+        <circle cx="18" cy="19" r="3"></circle>
+        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+      </symbol>
+      <symbol id="icon-gift" viewBox="0 0 24 24">
+        <polyline points="20 12 20 22 4 22 4 12"></polyline>
+        <rect x="2" y="7" width="20" height="5"></rect>
+        <line x1="12" y1="22" x2="12" y2="7"></line>
+        <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"></path>
+        <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"></path>
+      </symbol>
+      <symbol id="icon-tag" viewBox="0 0 24 24">
+        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+        <line x1="7" y1="7" x2="7.01" y2="7"></line>
       </symbol>
     </defs>
   </svg>
@@ -377,6 +399,13 @@
             <span class="dnc-bantuan-input">Digunakan untuk penyesuaian otomatis prakiraan cuaca BMKG wilayah Anda.</span>
           </div>
 
+          <div class="dnc-grup-form">
+            <label for="daftar-kode-referal" class="dnc-label">Kode Referal Teman (Opsional)</label>
+            <input type="text" id="daftar-kode-referal" class="dnc-input" maxlength="24" placeholder="Contoh: CAT8K2P9 (kosongkan jika tidak ada)" style="text-transform:uppercase;">
+            <span class="dnc-bantuan-input">Masukkan kode undangan dari teman atau otomatis terisi jika Anda membuka tautan referal.</span>
+            <div id="daftar-referal-note" class="dnc-ref-daftar-note dnc-disembunyikan"></div>
+          </div>
+
           <button type="submit" id="btn-submit-daftar" class="dnc-btn dnc-btn-primer dnc-btn-penuh">Daftar Gratis Sekarang</button>
 
           <div class="dnc-auth-pemisah"><span>atau</span></div>
@@ -540,10 +569,11 @@
 
           <div id="dnc-m1-upgrade-slot" class="dnc-disembunyikan"></div>
           <div id="dnc-m1-fasilitas" class="dnc-disembunyikan"></div>
+          <div id="dnc-m1-referal-slot" class="dnc-disembunyikan"></div>
           <div id="dnc-m1-gamifikasi" class="dnc-disembunyikan"></div>
           <div id="dnc-m1-kpi" class="dnc-grid-kpi"></div>
 
-          <div class="dnc-grid-2">
+          <div id="dnc-m1-grafik-grid" class="dnc-grid-2">
             <div class="dnc-kartu">
               <div class="dnc-kartu-kepala">
                 <div>
@@ -565,7 +595,7 @@
             </div>
           </div>
 
-          <div class="dnc-kartu">
+          <div id="dnc-m1-tabel-kartu" class="dnc-kartu">
             <div class="dnc-kartu-kepala">
               <div>
                 <h2 class="dnc-kartu-judul" id="dnc-m1-tabel-judul">Ringkasan Aktivitas &amp; Peringatan</h2>
@@ -976,6 +1006,7 @@
           <div class="dnc-subtab-bar">
             <button type="button" id="tab-m7-pengguna" class="dnc-subtab-btn aktif">Manajemen Pengguna</button>
             <button type="button" id="tab-m7-sistem" class="dnc-subtab-btn">Pengaturan Sistem &amp; BMKG</button>
+            <button type="button" id="tab-m7-referal" class="dnc-subtab-btn">Referal &amp; Klaim Komisi</button>
           </div>
 
           <!-- Subtab Pengguna -->
@@ -1000,10 +1031,24 @@
                       <span class="dnc-bantuan-input">Gambar otomatis dikompresi ringan agar cepat tampil di modal Upgrade Premium.</span>
                     </div>
                     <div class="dnc-grup-form">
-                      <label for="m7-qris-nominal" class="dnc-label">Biaya Upgrade Premium (Rp)</label>
+                      <label for="m7-qris-nominal" class="dnc-label">Biaya Upgrade / Harga Promo (Rp)</label>
                       <input type="number" id="m7-qris-nominal" class="dnc-input" min="0" step="1000" placeholder="Contoh: 50000">
+                      <span class="dnc-bantuan-input">Nominal yang harus dibayarkan peserta saat upgrade Premium via QRIS.</span>
                     </div>
                   </div>
+                  <div class="dnc-form-grid-2">
+                    <div class="dnc-grup-form">
+                      <label for="m7-qris-harga-asli" class="dnc-label">Harga Normal / Coret (Rp) — Opsional</label>
+                      <input type="number" id="m7-qris-harga-asli" class="dnc-input" min="0" step="1000" placeholder="Contoh: 100000 (isi lebih besar dari harga promo)">
+                      <span class="dnc-bantuan-input">Jika lebih besar dari biaya upgrade, tampil sebagai harga coret &amp; otomatis hitung persen hemat.</span>
+                    </div>
+                    <div class="dnc-grup-form">
+                      <label for="m7-qris-label-promo" class="dnc-label">Label Badge Promo (Opsional)</label>
+                      <input type="text" id="m7-qris-label-promo" class="dnc-input" maxlength="40" placeholder="Contoh: Promo Terbatas">
+                      <span class="dnc-bantuan-input">Ditampilkan di samping harga coret pada halaman depan, banner dashboard, dan modal upgrade.</span>
+                    </div>
+                  </div>
+                  <div id="m7-qris-promo-preview" class="dnc-qris-promo-preview">Pratinjau tampilan harga upgrade akan muncul di sini.</div>
                   <div class="dnc-grup-form">
                     <label for="m7-qris-wa-admin" class="dnc-label">Nomor WhatsApp Admin Konfirmasi Upgrade</label>
                     <input type="tel" id="m7-qris-wa-admin" class="dnc-input" placeholder="Contoh: 081234567890 atau 6281234567890">
@@ -1299,6 +1344,135 @@
               </div>
             </div>
           </div>
+
+          <!-- Subtab Referal & Klaim Komisi (Admin) -->
+          <div id="m7-panel-referal" class="dnc-disembunyikan">
+            <form id="form-m7-ref-pengaturan" class="dnc-kartu" style="margin-bottom:16px;" novalidate>
+              <div class="dnc-kartu-kepala">
+                <div>
+                  <h2 class="dnc-kartu-judul">Pengaturan Program Referal &amp; Jendela Klaim Awal Bulan</h2>
+                  <p class="dnc-kartu-sub">Atur nominal komisi setiap teman yang upgrade ke Premium, saldo minimal pencairan, serta rentang tanggal klaim di awal bulan.</p>
+                </div>
+              </div>
+              <div class="dnc-ref-admin-grid">
+                <div class="dnc-grup-form">
+                  <label for="m7-ref-aktif" class="dnc-label">Status Program Referal</label>
+                  <select id="m7-ref-aktif" class="dnc-select">
+                    <option value="true">Aktif</option>
+                    <option value="false">Nonaktif</option>
+                  </select>
+                </div>
+                <div class="dnc-grup-form">
+                  <label for="m7-ref-komisi" class="dnc-label dnc-label-wajib">Komisi per Upgrade Premium (Rp)</label>
+                  <input type="number" id="m7-ref-komisi" class="dnc-input" min="0" step="1000" value="5000" required>
+                </div>
+                <div class="dnc-grup-form">
+                  <label for="m7-ref-min-klaim" class="dnc-label dnc-label-wajib">Minimal Saldo Klaim (Rp)</label>
+                  <input type="number" id="m7-ref-min-klaim" class="dnc-input" min="0" step="1000" value="20000" required>
+                </div>
+              </div>
+              <div class="dnc-ref-admin-grid">
+                <div class="dnc-grup-form">
+                  <label for="m7-ref-tgl-mulai" class="dnc-label dnc-label-wajib">Tanggal Mulai Klaim Awal Bulan</label>
+                  <input type="number" id="m7-ref-tgl-mulai" class="dnc-input" min="1" max="28" value="1" required>
+                  <span class="dnc-bantuan-input">Rentang tanggal 1–28 setiap bulan (default: 1).</span>
+                </div>
+                <div class="dnc-grup-form">
+                  <label for="m7-ref-tgl-selesai" class="dnc-label dnc-label-wajib">Tanggal Selesai Klaim Awal Bulan</label>
+                  <input type="number" id="m7-ref-tgl-selesai" class="dnc-input" min="1" max="28" value="5" required>
+                  <span class="dnc-bantuan-input">Batas akhir pengajuan klaim bulan berjalan (default: 5).</span>
+                </div>
+                <div class="dnc-grup-form">
+                  <label for="m7-ref-syarat-tier" class="dnc-label">Syarat Pengajak (Referrer)</label>
+                  <select id="m7-ref-syarat-tier" class="dnc-select">
+                    <option value="Semua">Semua Peserta Terdaftar</option>
+                    <option value="Premium">Khusus Peserta Premium</option>
+                  </select>
+                </div>
+              </div>
+              <div class="dnc-grup-form">
+                <label for="m7-ref-catatan" class="dnc-label">Ketentuan &amp; Info Pencairan Komisi</label>
+                <textarea id="m7-ref-catatan" class="dnc-textarea" rows="2" placeholder="Contoh: Komisi otomatis tercatat saat teman yang Anda undang diaktifkan menjadi Premium. Klaim dibuka tanggal 1–5 setiap awal bulan ke rekening bank atau e-wallet Anda."></textarea>
+              </div>
+              <div class="dnc-m7-aksi-grup">
+                <button type="submit" id="btn-m7-simpan-ref" class="dnc-btn dnc-btn-primer">Simpan Pengaturan Referal</button>
+              </div>
+            </form>
+
+            <div id="m7-ref-kpi" class="dnc-ref-kpi-grid"></div>
+
+            <div class="dnc-kartu" style="margin-bottom:16px;">
+              <div class="dnc-kartu-kepala">
+                <div>
+                  <h2 class="dnc-kartu-judul">Pengajuan Klaim Komisi Peserta</h2>
+                  <p class="dnc-kartu-sub">Verifikasi pengajuan pencairan komisi awal bulan dari peserta, lalu tandai Disetujui (Cair) setelah transfer atau Tolak dengan alasan.</p>
+                </div>
+                <button type="button" id="btn-m7-ref-muat-ulang" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil">
+                  <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-refresh"></use></svg>
+                  <span>Muat Ulang</span>
+                </button>
+              </div>
+              <div class="dnc-toolbar">
+                <div class="dnc-cari-bungkus">
+                  <svg class="dnc-ikon dnc-ikon-sm dnc-cari-ikon"><use href="#icon-search"></use></svg>
+                  <input type="search" id="m7-ref-cari" class="dnc-input" placeholder="Cari nama peserta, kode referal, bank/e-wallet, atau nomor rekening...">
+                </div>
+                <select id="m7-ref-filter-status" class="dnc-select dnc-filter-select">
+                  <option value="">Semua Status Klaim</option>
+                  <option value="Menunggu">Menunggu Pencairan</option>
+                  <option value="Disetujui">Disetujui / Cair</option>
+                  <option value="Ditolak">Ditolak</option>
+                </select>
+              </div>
+              <div class="dnc-pembungkus-tabel">
+                <table class="dnc-tabel">
+                  <thead>
+                    <tr>
+                      <th>Peserta &amp; Kode Ref</th>
+                      <th>Periode &amp; Tanggal</th>
+                      <th>Nominal Klaim</th>
+                      <th>Tujuan Pencairan</th>
+                      <th>Status</th>
+                      <th>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="m7-tbody-ref-klaim">
+                    <tr>
+                      <td colspan="6" class="dnc-tabel-kosong">Belum ada pengajuan klaim komisi referal.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="dnc-kartu">
+              <div class="dnc-kartu-kepala">
+                <div>
+                  <h2 class="dnc-kartu-judul">Rekap Performa Kode Referal Peserta</h2>
+                  <p class="dnc-kartu-sub">Ringkasan jumlah teman mendaftar, konversi upgrade Premium, total komisi, dan saldo yang belum diklaim.</p>
+                </div>
+              </div>
+              <div class="dnc-pembungkus-tabel">
+                <table class="dnc-tabel">
+                  <thead>
+                    <tr>
+                      <th>Pengajak (Referrer)</th>
+                      <th>Kode Referal</th>
+                      <th>Total Daftar</th>
+                      <th>Upgrade Premium</th>
+                      <th>Total Komisi</th>
+                      <th>Saldo Siap Klaim</th>
+                    </tr>
+                  </thead>
+                  <tbody id="m7-tbody-ref-performa">
+                    <tr>
+                      <td colspan="6" class="dnc-tabel-kosong">Belum ada aktivitas referal tercatat.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- DNC-M8: Profil & Ganti Kata Sandi (Semua Role) -->
@@ -1381,6 +1555,67 @@
               </form>
             </div>
           </div>
+
+          <!-- Kartu Program Referal & Komisi Peserta (M8) -->
+          <div id="card-m8-referal" class="dnc-kartu dnc-disembunyikan" style="margin-top:18px;">
+            <div class="dnc-kartu-kepala">
+              <div>
+                <h2 class="dnc-kartu-judul">Program Referal &amp; Komisi Saya</h2>
+                <p class="dnc-kartu-sub" id="m8-ref-subjudul">Bagikan kode atau tautan undangan Anda. Setiap teman yang upgrade ke Premium akan menambah saldo komisi yang dapat diklaim setiap awal bulan.</p>
+              </div>
+              <button type="button" id="btn-m8-ref-muat-ulang" class="dnc-btn dnc-btn-sekunder dnc-btn-kecil">
+                <svg class="dnc-ikon dnc-ikon-sm"><use href="#icon-refresh"></use></svg>
+                <span>Segarkan</span>
+              </button>
+            </div>
+
+            <div id="m8-ref-kode-box"></div>
+            <div id="m8-ref-kpi" class="dnc-ref-kpi-grid"></div>
+            <div id="m8-ref-klaim-slot"></div>
+
+            <div class="dnc-subtab-bar" style="margin-top:6px;">
+              <button type="button" id="tab-m8-ref-undangan" class="dnc-subtab-btn aktif">Teman Terundang</button>
+              <button type="button" id="tab-m8-ref-klaim" class="dnc-subtab-btn">Riwayat Klaim Komisi</button>
+            </div>
+
+            <div id="m8-ref-panel-undangan" class="dnc-pembungkus-tabel">
+              <table class="dnc-tabel">
+                <thead>
+                  <tr>
+                    <th>Nama Teman</th>
+                    <th>Tanggal Daftar</th>
+                    <th>Status Akun</th>
+                    <th>Komisi</th>
+                    <th>Status Komisi</th>
+                  </tr>
+                </thead>
+                <tbody id="m8-ref-tbody-undangan">
+                  <tr>
+                    <td colspan="5" class="dnc-tabel-kosong">Belum ada teman yang mendaftar menggunakan kode referal Anda.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div id="m8-ref-panel-klaim" class="dnc-pembungkus-tabel dnc-disembunyikan">
+              <table class="dnc-tabel">
+                <thead>
+                  <tr>
+                    <th>Tanggal &amp; Periode</th>
+                    <th>Nominal Klaim</th>
+                    <th>Tujuan Pencairan</th>
+                    <th>Status</th>
+                    <th>Catatan Admin</th>
+                  </tr>
+                </thead>
+                <tbody id="m8-ref-tbody-klaim">
+                  <tr>
+                    <td colspan="5" class="dnc-tabel-kosong">Belum ada riwayat pengajuan klaim komisi.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
       </div>
 
@@ -1453,6 +1688,6 @@
   <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
   <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
 
-  <script type="module" src="./app.js?v=14"></script>
+  <script type="module" src="./app.js?v=16"></script>
 </body>
 </html>
