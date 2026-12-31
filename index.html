@@ -1105,22 +1105,10 @@
                   <div class="dnc-kartu-judul" style="font-size:14px;">Penyimpanan Gambar Soal (Cloudflare R2)</div>
                   <p class="dnc-kartu-sub">Digunakan untuk unggah, tempel dari Snipping Tool (Ctrl+V), kompresi WebP otomatis, dan hapus gambar soal maupun opsi jawaban A–E.</p>
                 </div>
-                <div class="dnc-form-grid-2">
-                  <div class="dnc-grup-form">
-                    <label for="set-r2-worker-url" class="dnc-label">URL Cloudflare Worker R2</label>
-                    <input type="url" id="set-r2-worker-url" class="dnc-input" placeholder="https://upload-r2.subdomain.workers.dev">
-                    <span class="dnc-bantuan-input">Endpoint Worker Cloudflare R2 yang melayani upload &amp; hapus media gambar.</span>
-                  </div>
-                  <div class="dnc-grup-form">
-                    <label for="set-r2-secret" class="dnc-label">Kunci Rahasia Upload R2</label>
-                    <div class="dnc-input-sandi-bungkus">
-                      <input type="password" id="set-r2-secret" class="dnc-input" placeholder="Masukkan Upload Secret Worker" autocomplete="off">
-                      <button type="button" id="btn-eye-r2-secret" class="dnc-btn-intip-sandi" aria-label="Tampilkan atau sembunyikan kunci rahasia upload R2">
-                        <svg class="dnc-ikon"><use href="#icon-eye"></use></svg>
-                      </button>
-                    </div>
-                    <span class="dnc-bantuan-input">Harus sama dengan variabel rahasia <code>UPLOAD_SECRET</code> pada Cloudflare Worker.</span>
-                  </div>
+                <div class="dnc-grup-form">
+                  <label for="set-r2-worker-url" class="dnc-label">URL Cloudflare Worker R2</label>
+                  <input type="url" id="set-r2-worker-url" class="dnc-input" placeholder="https://upload-r2.subdomain.workers.dev">
+                  <span class="dnc-bantuan-input">Endpoint Worker Cloudflare R2 yang melayani upload &amp; hapus media gambar. Autentikasi diproses otomatis menggunakan sesi Admin Supabase yang sedang login (tanpa kunci rahasia manual).</span>
                 </div>
 
                 <div style="margin:16px 0 10px;padding-top:14px;border-top:1px solid var(--border);">
@@ -1465,6 +1453,6 @@
   <div id="dnc-toast-wadah" class="dnc-toast-wadah" aria-live="polite"></div>
   <!-- ===== AKHIR BLOK: DNC_OVERLAY ===== -->
 
-  <script type="module" src="./app.js?v=13"></script>
+  <script type="module" src="./app.js?v=14"></script>
 </body>
 </html>

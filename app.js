@@ -34,7 +34,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_5x3rIZJ9wTL1aLTPMYyEnQ_oWEv02CF";
 
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       const swKode = `
-        const CACHE_DNC = 'dnc-cat-cpns-v3';
+        const CACHE_DNC = 'dnc-cat-cpns-v4';
         self.addEventListener('install', e => { self.skipWaiting(); });
         self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
         self.addEventListener('fetch', e => {
@@ -391,8 +391,28 @@ function kompresGambarKeWebp(file, maxDim = 1280, kualitas = 0.82) {
 function ambilKonfigR2() {
   const s = stateMemori.pengaturan || {};
   const workerUrl = sanitasiUrlEksternal(s.r2_worker_url || '').replace(/\/+$/, '');
-  const secret = String(s.r2_upload_secret || '').trim();
-  return { workerUrl, secret, siap: Boolean(workerUrl && secret) };
+  return { workerUrl, siap: Boolean(workerUrl) };
+}
+
+async function ambilTokenAdminSupabase() {
+  const sb = await inisialisasiSupabase();
+  if (!sb?.auth) {
+    throw new Error('Koneksi autentikasi Supabase belum siap. Muat ulang halaman lalu coba lagi.');
+  }
+  const { data } = await sb.auth.getSession();
+  let session = data?.session || null;
+  const hampirHabis = Boolean(session?.expires_at && (session.expires_at * 1000) < (Date.now() + 60000));
+  if (session && hampirHabis) {
+    try {
+      const { data: refreshed } = await sb.auth.refreshSession();
+      if (refreshed?.session) session = refreshed.session;
+    } catch (_) {}
+  }
+  const token = String(session?.access_token || '').trim();
+  if (!token) {
+    throw new Error('Sesi login Admin Supabase tidak aktif atau sudah kedaluwarsa. Silakan keluar lalu login ulang sebagai Admin.');
+  }
+  return token;
 }
 
 async function uploadGambarKeR2(file, folder = 'soal') {
@@ -407,10 +427,11 @@ async function uploadGambarKeR2(file, folder = 'soal') {
       height: hasil.height
     };
   }
-  const { workerUrl, secret, siap } = ambilKonfigR2();
+  const { workerUrl, siap } = ambilKonfigR2();
   if (!siap) {
-    throw new Error('URL Cloudflare Worker R2 & Kunci Rahasia Upload belum diisi. Atur terlebih dahulu di menu Pengguna & Sistem -> Pengaturan Sistem.');
+    throw new Error('URL Cloudflare Worker R2 belum diisi. Atur terlebih dahulu di menu Pengguna & Sistem -> Pengaturan Sistem.');
   }
+  const tokenAdmin = await ambilTokenAdminSupabase();
   const fd = new FormData();
   const folderBersih = String(folder || 'soal').replace(/[^a-z0-9/_-]/gi, '').slice(0, 48) || 'soal';
   fd.append('file', hasil.blob, `soal-${Date.now()}.${hasil.ext}`);
@@ -420,7 +441,7 @@ async function uploadGambarKeR2(file, folder = 'soal') {
   try {
     resp = await fetch(`${workerUrl}/upload`, {
       method: 'POST',
-      headers: { 'X-Upload-Secret': secret },
+      headers: { 'Authorization': `Bearer ${tokenAdmin}` },
       body: fd
     });
   } catch (errNet) {
@@ -433,6 +454,9 @@ async function uploadGambarKeR2(file, folder = 'soal') {
     data = null;
   }
   if (!resp.ok || !data?.url) {
+    if (resp.status === 401) {
+      throw new Error(data?.error || 'Sesi login Admin tidak valid atau kedaluwarsa. Silakan login ulang sebagai Admin.');
+    }
     throw new Error(data?.error || `Upload gambar ke R2 gagal (HTTP ${resp.status}).`);
   }
   const urlBersih = sanitasiUrlGambarSoal(data.url);
@@ -454,14 +478,15 @@ async function hapusGambarDariR2(urlGambar) {
   if (!urlBersih || urlBersih.startsWith('data:') || IS_PREVIEW) {
     return { ok: true, skipped: true };
   }
-  const { workerUrl, secret, siap } = ambilKonfigR2();
+  const { workerUrl, siap } = ambilKonfigR2();
   if (!siap) return { ok: false, skipped: true };
   try {
+    const tokenAdmin = await ambilTokenAdminSupabase();
     const resp = await fetch(`${workerUrl}/delete`, {
-      method: 'POST',
+      method: 'DELETE',
       headers: {
         'Content-Type': 'application/json',
-        'X-Upload-Secret': secret
+        'Authorization': `Bearer ${tokenAdmin}`
       },
       body: JSON.stringify({ url: urlBersih })
     });
@@ -698,7 +723,6 @@ const stateMemori = {
     qris_instruksi: 'Scan barcode QRIS sesuai nominal, kirim bukti transfer ke WhatsApp Admin, lalu klik Saya Sudah Transfer untuk aktivasi akun Premium.',
     gas_reset_sandi_url: '',
     r2_worker_url: '',
-    r2_upload_secret: '',
     ebook_gratis_judul: 'E-Book Ringkasan Materi SKD',
     ebook_gratis_url: '',
     grup_gratis_judul: 'Grup Belajar CPNS Gratis',
@@ -5939,7 +5963,7 @@ function bukaModalFormSoal(dataEdit = null) {
   let sedangUpload = 0;
 
   const peringatanR2 = (!IS_PREVIEW && !konfigR2.siap)
-    ? `<div class="dnc-peringatan-box" style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#FFFBEB;border:1px solid #F59E0B;color:#92400E;font-size:12.5px;">Konfigurasi Cloudflare Worker R2 belum diisi. Anda tetap dapat menyimpan teks soal, atau lengkapi URL Worker &amp; Kunci Rahasia di menu <strong>Pengaturan Sistem</strong> untuk mengunggah gambar.</div>`
+    ? `<div class="dnc-peringatan-box" style="margin-bottom:12px;padding:10px 12px;border-radius:8px;background:#FFFBEB;border:1px solid #F59E0B;color:#92400E;font-size:12.5px;">Konfigurasi URL Cloudflare Worker R2 belum diisi. Anda tetap dapat menyimpan teks soal, atau lengkapi URL Worker R2 di menu <strong>Pengaturan Sistem</strong> untuk mengunggah gambar (autentikasi otomatis via sesi Admin).</div>`
     : '';
 
   bukaModal({
@@ -7792,8 +7816,6 @@ function isiFormPengaturanM7(muatDropdownWilayah = true) {
   if (elGas) elGas.value = s.gas_reset_sandi_url || '';
   const elR2Url = document.getElementById('set-r2-worker-url');
   if (elR2Url) elR2Url.value = s.r2_worker_url || '';
-  const elR2Secret = document.getElementById('set-r2-secret');
-  if (elR2Secret) elR2Secret.value = s.r2_upload_secret || '';
 
   const petaFasilitas = [
     ['set-ebook-gratis-judul', s.ebook_gratis_judul || 'E-Book Ringkasan Materi SKD'],
@@ -8119,9 +8141,6 @@ function pasangSemuaEvent() {
   document.getElementById('btn-keluar-hp').addEventListener('click', prosesKeluar);
 
   // Overlay, Modal & Lightbox Zoom Gambar
-  document.getElementById('btn-eye-r2-secret')?.addEventListener('click', function () {
-    togglePassword('set-r2-secret', this);
-  });
   document.getElementById('btn-lightbox-tutup')?.addEventListener('click', tutupLightboxGambar);
   document.getElementById('dnc-lightbox')?.addEventListener('click', e => {
     if (e.target.id === 'dnc-lightbox') tutupLightboxGambar();
@@ -8397,7 +8416,6 @@ function pasangSemuaEvent() {
     await denganLoading(btn, 'Menyimpan...', async () => {
       const gasUrl = (document.getElementById('set-gas-url')?.value || '').trim();
       const r2WorkerUrl = sanitasiUrlEksternal(document.getElementById('set-r2-worker-url')?.value || '').replace(/\/+$/, '');
-      const r2UploadSecret = (document.getElementById('set-r2-secret')?.value || '').trim();
       await DB.simpanBanyakPengaturan({
         nama_lembaga: nama,
         pg_twk_umum: document.getElementById('set-pg-twk').value || '65',
@@ -8407,7 +8425,6 @@ function pasangSemuaEvent() {
         pg_cumlaude_total: document.getElementById('set-pg-cumlaude-total').value || '311',
         gas_reset_sandi_url: gasUrl,
         r2_worker_url: r2WorkerUrl,
-        r2_upload_secret: r2UploadSecret,
         ebook_gratis_judul: (document.getElementById('set-ebook-gratis-judul')?.value || '').trim() || 'E-Book Ringkasan Materi SKD',
         ebook_gratis_url: sanitasiUrlEksternal(document.getElementById('set-ebook-gratis-url')?.value || ''),
         grup_gratis_judul: (document.getElementById('set-grup-gratis-judul')?.value || '').trim() || 'Grup Belajar CPNS Gratis',
